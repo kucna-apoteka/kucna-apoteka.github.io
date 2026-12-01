@@ -806,22 +806,111 @@ function persistHintText(){
                           : 'Chrome nije odobrio trajno čuvanje — redovno pravi rezervnu kopiju.';
 }
 requestPersistentStorage();
-function exportBackup(){
-  const backup = buildBackup();
-  const blob = new Blob([JSON.stringify(backup, null, 2)], {type:'application/json'});
+/* v60 (uzor Zakazivanje v31 / Troškovi v46): „Fascikla za kopiju“ se bira jednom (showDirectoryPicker, Chrome za Android od 132);
+   izvoz ide pravo u nju, čuvaju se poslednje BACKUP_KEEP kopije. Dozvola se traži odmah na dodir (Chrome traži svež dodir).
+   Bez fascikle ili kad ona nije dostupna → preuzimanje. Fascikla se pamti u maloj bazi apoteka-uredjaj (ne ide u kopiju). */
+const BACKUP_KEEP = 3;
+const BACKUP_NAME_RE = /^apoteka-bekap-\d{4}-\d{2}-\d{2}\.json$/;
+let backupDirHandle = null;
+function backupDirSupported(){ return 'showDirectoryPicker' in window; }
+function apDevDb(){
+  return new Promise((res, rej)=>{
+    const r = indexedDB.open('apoteka-uredjaj', 1);
+    r.onupgradeneeded = ()=>r.result.createObjectStore('kv');
+    r.onsuccess = ()=>res(r.result); r.onerror = ()=>rej(r.error);
+  });
+}
+async function backupDirSave(h){
+  const db = await apDevDb();
+  await new Promise((res, rej)=>{ const tx = db.transaction('kv','readwrite'); const st = tx.objectStore('kv');
+    if(h) st.put(h, 'fascikla'); else st.delete('fascikla'); tx.oncomplete = res; tx.onerror = ()=>rej(tx.error); });
+  db.close();
+}
+async function backupDirLoad(){
+  if(!backupDirSupported() || !window.indexedDB) return;
+  try{
+    const db = await apDevDb();
+    backupDirHandle = await new Promise((res, rej)=>{ const r = db.transaction('kv').objectStore('kv').get('fascikla');
+      r.onsuccess = ()=>res(r.result || null); r.onerror = ()=>rej(r.error); });
+    db.close();
+  }catch(e){ console.error(e); backupDirHandle = null; }
+  refreshBackupDirRow();
+}
+backupDirLoad();
+async function chooseBackupDir(){
+  try{
+    const h = await window.showDirectoryPicker({ mode:'readwrite', id:'apoteka-kopija' });
+    backupDirHandle = h;
+    await backupDirSave(h);
+    showBanner('Fascikla izabrana: '+h.name, 'info');
+  }catch(e){
+    if(e && e.name !== 'AbortError'){ console.error(e); logError('Fascikla za kopiju', e && e.message ? e.message : e); showBanner('Fascikla nije izabrana.'); }
+  }
+  refreshBackupDirRow();
+}
+async function forgetBackupDir(){
+  backupDirHandle = null;
+  try{ await backupDirSave(null); }catch(e){ console.error(e); }
+  showBanner('Rezervna kopija ide ponovo preko preuzimanja.', 'info');
+  refreshBackupDirRow();
+}
+function backupDirSub(){ return backupDirHandle ? backupDirHandle.name : 'Nije izabrana (preuzimanje)'; }
+function refreshBackupDirRow(){
+  const el = document.querySelector('#backupDirTile .tile-sub');
+  if(el) el.textContent = backupDirSub();
+  const f = document.getElementById('backupDirForget');
+  if(f) f.style.display = backupDirHandle ? '' : 'none';
+}
+async function ensureDirPermission(dir){
+  try{
+    let perm = await dir.queryPermission({ mode:'readwrite' });
+    if(perm !== 'granted') perm = await dir.requestPermission({ mode:'readwrite' });
+    return perm === 'granted';
+  }catch(e){ console.error(e); return false; }
+}
+async function writeBackupToDir(dir, blob, fileName){
+  const fh = await dir.getFileHandle(fileName, { create:true });
+  const w = await fh.createWritable();
+  await w.write(blob);
+  await w.close();
+  try{
+    const names = [];
+    for await (const [name, h] of dir.entries()){ if(h.kind === 'file' && BACKUP_NAME_RE.test(name)) names.push(name); }
+    names.sort().reverse();
+    for(const old of names.slice(BACKUP_KEEP)) await dir.removeEntry(old);
+  }catch(e){ console.error(e); }
+}
+function downloadBackup(blob, fileName){
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
-  a.href = url;
-  a.download = 'apoteka-bekap-'+todayISO()+'.json';
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  setTimeout(()=>URL.revokeObjectURL(url), 1000);
-  markBackupDone();
-  render();
-  const hintEl = document.getElementById('lastBackupHint');
-  if(hintEl) hintEl.textContent = 'Poslednji bekap: '+lastBackupDisplay();
-  showBanner('Bekap preuzet — sačuvaj ga na sigurno mesto (npr. Google Drive).', 'info');
+  a.href = url; a.download = fileName;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  setTimeout(()=>URL.revokeObjectURL(url), 2000);
+}
+let _backupBusy = false;
+async function exportBackup(){
+  if(_backupBusy) return;
+  _backupBusy = true;
+  try{
+    const dirOk = backupDirHandle ? await ensureDirPermission(backupDirHandle) : false;
+    const blob = new Blob([JSON.stringify(buildBackup(), null, 2)], {type:'application/json'});
+    const fileName = 'apoteka-bekap-'+todayISO()+'.json';
+    let msg;
+    if(backupDirHandle && dirOk){
+      try{ await writeBackupToDir(backupDirHandle, blob, fileName); msg = 'Rezervna kopija upisana u „'+backupDirHandle.name+'“.'; }
+      catch(e){ console.error(e); logError('Rezervna kopija u fasciklu', e && e.message ? e.message : e); downloadBackup(blob, fileName); msg = 'Fascikla nije dostupna — kopija sačuvana preuzimanjem.'; }
+    }else{
+      downloadBackup(blob, fileName);
+      msg = backupDirHandle ? 'Fascikla nije dostupna — kopija sačuvana preuzimanjem.' : 'Bekap preuzet — sačuvaj ga na sigurno mesto (npr. Google Drive).';
+    }
+    markBackupDone();
+    render();
+    const hintEl = document.getElementById('lastBackupHint');
+    if(hintEl) hintEl.textContent = 'Poslednji bekap: '+lastBackupDisplay();
+    showBanner(msg, 'info');
+  }catch(e){
+    console.error(e); logError('Rezervna kopija', e && e.message ? e.message : e); showBanner('Rezervna kopija nije uspela.');
+  }finally{ _backupBusy = false; }
 }
 function triggerImportBackup(){
   const inp = document.getElementById('backupFileInput');
@@ -1508,7 +1597,7 @@ function confirmDeleteItem(id, swapFromFn){
 
 /* ---------- ADD / EDIT FORM (draft-based, da ne izgubi unos pri osvezavanju zbog fotografije) ---------- */
 const KNOWN_TYPES = ['Lek na recept','Lek bez recepta','Suplement','Vitamin','Krema','Probiotik','Protein'];
-const APP_VERSION = 59; /* svaka objava: +1, isti broj u linku ?v=N i u keš imenu sw.js */
+const APP_VERSION = 60; /* svaka objava: +1, isti broj u linku ?v=N i u keš imenu sw.js */
 /* MODUL ai-dnevnik v1 — izvor: Arhiva v174 (Podešavanja → AI obrada: trošak i poslednje obrade, probano 20.10.2026.)
 Upotreba (uz modul gemini v2):
   const log = [], t0 = Date.now();
@@ -2907,6 +2996,10 @@ function openSettingsSub(key){
       '</div>'+
       '<input type="file" id="backupFileInput" accept=".json,.txt,application/json,text/plain" style="display:none" onchange="handleImportFile(this)">'+
       '<div class="field-hint" id="lastBackupHint">Poslednji bekap: '+lastBackupDisplay()+'</div>'+
+      (backupDirSupported() ? '<div style="margin-top:14px;">'+
+        settingsTile('📁','Fascikla za kopiju', backupDirSub(), 'chooseBackupDir()').replace('<button ', '<button id="backupDirTile" ')+
+        settingsTile('↩️','Ne koristi fasciklu (preuzimanje)', '', 'forgetBackupDir()').replace('<button ', '<button id="backupDirForget"'+(backupDirHandle?'':' style="display:none"')+' ')+
+        '<div class="field-hint">Kad je fascikla izabrana, „Izvezi bekap“ ide pravo u nju (Chrome jednom pita „Dozvoli“). Čuvaju se poslednje '+BACKUP_KEEP+' kopije, starije se same brišu. Fascikla je na ovom telefonu; „Podeli kopiju“ šalje kopiju van telefona.</div></div>' : '')+
       '<div class="field" style="margin-top:14px;"><label>Podseti me na svakih (dana) bez bekapa</label>'+
       daysFieldHtml('backupIntervalInput', getBackupIntervalDays())+'</div>'+
       '<div class="field-hint">Kad prođe ovoliko dana od poslednjeg bekapa, gore na vrhu će se pojaviti podsetnik.</div>'+
@@ -3087,7 +3180,7 @@ function openHelpScreen(){
     { t:'Obaveštenja', c:'Sve poruke aplikacije pojavljuju se gore, u okviru sa velikim slovima: zeleno kad je nešto urađeno, crveno kad nešto nije uspelo. Ekran se spusti ispod okvira, pa ništa nije prekriveno. Okvir nestane sam (posle 4 sekunde, greška posle 6).' },
     { t:'Brisanje prevlačenjem', c:'U prikazu spiska povuci karticu leka prstom ulevo: ispod nje se pojavi crveno dugme "Izbriši". Dodir na njega traži potvrdu, pa lek ide u korpu. Dodir bilo gde drugde vraća karticu na mesto.' },
     { t:'Korpa', c:'Obrisan lek ide u korpu (Podešavanja → Korpa) i tamo čeka zadati broj dana (podrazumevano 30), pa se sam trajno briše. U korpi dodirom izabereš lekove, pa "Vrati" (vraća ih u apoteku sa svim podacima i slikom) ili "Obriši trajno". Korpa ne ulazi u rezervnu kopiju.' },
-    { t:'Rezervna kopija', c:'Podaci se čuvaju samo u Chrome-u na ovom telefonu: kad se obrišu podaci sajta, nestaju. Podešavanja → Rezervna kopija: "Podeli kopiju" otvara meni za deljenje, pa kopiju jednim dodirom pošalješ na Google Drive ili mejlom; ime kopije ima datum i vreme (npr. apoteka-kopija-2026-10-16-14.30.txt). "Izvezi bekap" preuzima fajl na telefon, a "Uvezi bekap" vraća podatke iz kopije (.txt ili stari .json). Korpa i Gemini ključ ne ulaze u kopiju. Na dnu ekrana piše da li je Chrome odobrio trajno čuvanje. Ako upis u memoriju telefona ikad ne uspe (npr. pun prostor), gore odmah piše crveno "NIJE SAČUVANO!".' },
+    { t:'Rezervna kopija', c:'Podaci se čuvaju samo u Chrome-u na ovom telefonu: kad se obrišu podaci sajta, nestaju. Podešavanja → Rezervna kopija: "Podeli kopiju" otvara meni za deljenje, pa kopiju jednim dodirom pošalješ na Google Drive ili mejlom; ime kopije ima datum i vreme (npr. apoteka-kopija-2026-10-16-14.30.txt). "Izvezi bekap" preuzima fajl na telefon — ili, ako si izabrao "Fascikla za kopiju", upisuje ga pravo u tu fasciklu (Chrome jednom pita "Dozvoli"; čuvaju se poslednje 3 kopije, starije se same brišu; "Ne koristi fasciklu" vraća preuzimanje), a "Uvezi bekap" vraća podatke iz kopije (.txt ili stari .json). Korpa i Gemini ključ ne ulaze u kopiju. Na dnu ekrana piše da li je Chrome odobrio trajno čuvanje. Ako upis u memoriju telefona ikad ne uspe (npr. pun prostor), gore odmah piše crveno "NIJE SAČUVANO!".' },
     { t:'Dnevnik grešaka', c:'Kad se na telefonu desi greška (npr. AI ne odgovori ili nešto ne uspe), aplikacija je tiho zapiše. Tada u Podešavanjima, ispod broja verzije, sitno crveno piše koliko ih ima — dodir otvara dnevnik: vreme, verzija, mesto i tekst greške. "Kopiraj" stavi ceo dnevnik u međuspremnik, da ga nalepiš u čet; "Obriši dnevnik" ga prazni. Pamti se poslednjih 20 grešaka; dnevnik ne ide u rezervnu kopiju.' },
     { t:'Brojevi u podešavanjima', c:'Broj dana (upozorenje o isteku, podsetnik za bekap, korpa) menjaš u polju, pa dodirneš "Sačuvaj" pored njega ili Enter na tastaturi. Gore se pojavi potvrda. Dok broj nije promenjen, "Sačuvaj" je bled. Ako izađeš bez čuvanja, ostaje stari broj. Dozvoljen je broj od 1 do 365. Isto važi za Gemini ključ: čuva se tek dugmetom "Sačuvaj".' }
   ];
