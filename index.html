@@ -321,6 +321,11 @@
   .grid-card .med-thumb{ width:60px; height:60px; font-size:26px; }
   .gc-name{ font-size:13px; font-weight:600; color:var(--text); line-height:1.3; }
   .gc-sub{ font-size:10.5px; color:var(--text-dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  /* v62: lek na spisku za kupovinu = nema ga (oznaka umesto roka) */
+  .za-nabavku .med-thumb{ opacity:.45; filter:grayscale(1); }
+  .za-nabavku .med-name, .za-nabavku .gc-name{ opacity:.6; }
+  .nab-tag{ display:inline-block; margin-top:5px; padding:3px 9px; border-radius:999px; font-size:12px; font-weight:700; border:1.5px dashed currentColor; color:var(--text); opacity:.8; white-space:nowrap; max-width:100%; overflow:hidden; text-overflow:ellipsis; box-sizing:border-box; }
+  .grid-card .nab-tag{ font-size:10.5px; padding:2px 7px; margin-top:6px; }
   .gc-badge{ position:absolute; top:8px; right:8px; font-size:9px; font-weight:700; padding:3px 8px; border-radius:20px; white-space:nowrap; }
   .sort-toggle{ display:flex; gap:3px; background:var(--bg-elevated); border-radius:11px; padding:3px; margin:2px 0 8px; }
   .sort-toggle button{ flex:1; border:none; background:transparent; padding:9px 2px; font-size:10px; font-weight:700; color:var(--text-dim); border-radius:9px; cursor:pointer; white-space:nowrap; }
@@ -1239,11 +1244,14 @@ function addToShoppingList(tekst, itemId){
   persistShoppingList();
   return true;
 }
+/* v62: lek je „za nabavku“ dok je na spisku za kupovinu (vezan za karticu, nije čekiran). Bez posebnog polja — jedan izvor. */
+function isZaNabavku(itemId){ return shoppingList.some(s => s.itemId===itemId && !s.kupljeno); }
 function quickAddToShoppingList(id){
   const it = getItem(id);
   if(!it) return;
   const added = addToShoppingList(it.naziv, it.id);
   closeCardQuickMenu();
+  if(added) render();
   showQuickToast(added ? 'Dodato na spisak za kupovinu.' : 'Već je na spisku za kupovinu.', added ? '🛒' : '📋');
 }
 let shoppingCloseFn = null;
@@ -1294,7 +1302,48 @@ function submitShoppingInput(){
 }
 function toggleShoppingItem(id){
   const s = shoppingList.find(x=>x.id===id);
-  if(s){ s.kupljeno = !s.kupljeno; persistShoppingList(); renderShoppingList(); }
+  if(!s) return;
+  s.kupljeno = !s.kupljeno; persistShoppingList(); renderShoppingList(); render();
+  if(s.kupljeno && s.itemId && getItem(s.itemId)) openNewRokPrompt(s.itemId);
+}
+/* v62: posle „kupljeno“ — ponuda da se upiše novi rok (mesec + godina, kao u obrascu); „Preskoči“ ništa ne menja. */
+let newRokCloseFn = null, newRokId = null;
+function openNewRokPrompt(itemId){
+  const it = getItem(itemId); if(!it) return;
+  newRokId = itemId;
+  const now = new Date().getFullYear();
+  const years = []; for(let g=now; g<=now+12; g++) years.push(String(g));
+  const b = document.createElement('div'); b.className='modal-backdrop'; b.id='newRokBackdrop';
+  b.innerHTML = '<div class="modal" style="border-radius:22px;">'+
+    '<h2 class="serif">Kupljeno: '+escapeHtml(displayNaziv(it.naziv))+'</h2>'+
+    '<p style="font-size:14px; color:var(--text-dim); line-height:1.5; margin:0 0 14px;">Upiši rok upotrebe nove kutije.'+(it.rok ? ' Stari rok: '+escapeHtml(it.rok.slice(5,7)+'.'+it.rok.slice(0,4)+'.') : '')+'</p>'+
+    '<div class="field" style="margin:0;"><div class="rok-pick">'+
+      '<select id="nRokM" onchange="newRokChanged()" aria-label="Mesec"><option value="">mesec</option>'+
+        MESECI.map((n,i)=>{ const v=String(i+1).padStart(2,'0'); return '<option value="'+v+'">'+v+' · '+n+'</option>'; }).join('')+'</select>'+
+      '<select id="nRokY" onchange="newRokChanged()" aria-label="Godina"><option value="">godina</option>'+
+        years.map(g=>'<option value="'+g+'">'+g+'</option>').join('')+'</select>'+
+    '</div></div>'+
+    '<div class="modal-actions" style="margin-top:20px;"><button class="cancel-btn" onclick="closeNewRokPrompt()">Preskoči</button>'+
+    '<button class="save-btn" id="nRokSave" disabled style="opacity:.45" onclick="saveNewRok()">Sačuvaj rok</button></div></div>';
+  document.body.appendChild(b);
+  b.addEventListener('click',(e)=>{ if(e.target===b) closeNewRokPrompt(); });
+  newRokCloseFn = ()=>{ const bb=document.getElementById('newRokBackdrop'); if(bb) bb.remove(); newRokCloseFn=null; newRokId=null; };
+  pushOverlay(newRokCloseFn);
+}
+function newRokChanged(){
+  const ok = !!(document.getElementById('nRokM').value && document.getElementById('nRokY').value);
+  const btn = document.getElementById('nRokSave'); btn.disabled = !ok; btn.style.opacity = ok ? '' : '.45';
+}
+function closeNewRokPrompt(){ if(newRokCloseFn){ closeOverlay(newRokCloseFn); newRokCloseFn = null; } }
+function saveNewRok(){
+  const m = document.getElementById('nRokM').value, y = document.getElementById('nRokY').value;
+  const it = getItem(newRokId);
+  if(!it || !m || !y) return;
+  it.rok = y+'-'+m;
+  persistItems();
+  closeNewRokPrompt();
+  render();
+  showBanner('Novi rok: '+m+'.'+y+'. — '+displayNaziv(it.naziv), 'info');
 }
 function removeShoppingItem(id){
   const s = shoppingList.find(x=>x.id===id);
@@ -1302,7 +1351,7 @@ function removeShoppingItem(id){
   showConfirm('Ukloniti "'+s.tekst+'" sa spiska za kupovinu?', ()=>{
     shoppingList = shoppingList.filter(x=>x.id!==id);
     persistShoppingList();
-    renderShoppingList();
+    renderShoppingList(); render();
   }, 'Da, ukloni');
 }
 function clearBoughtItems(){
@@ -1381,11 +1430,12 @@ function render(){
       filtered.map(it=>{
         const s = expiryStatus(it);
         const badgeClass = s.key==='ok' ? 'badge-ok' : s.key==='soon' ? 'badge-soon' : s.key==='expired' ? 'badge-expired' : 'badge-missing';
-        return '<div class="grid-card" id="item-'+it.id+'" onclick="handleCardClick(\''+it.id+'\')" onpointerdown="startCardLongPress(\''+it.id+'\')" onpointerup="cancelCardLongPress()" onpointerleave="cancelCardLongPress()" onpointercancel="cancelCardLongPress()">'+
+        const nab = isZaNabavku(it.id);
+        return '<div class="grid-card'+(nab?' za-nabavku':'')+'" id="item-'+it.id+'" onclick="handleCardClick(\''+it.id+'\')" onpointerdown="startCardLongPress(\''+it.id+'\')" onpointerup="cancelCardLongPress()" onpointerleave="cancelCardLongPress()" onpointercancel="cancelCardLongPress()">'+
           '<div class="med-thumb"'+(it.slika?' onclick="event.stopPropagation(); openPhotoFullScreen(\''+it.id+'\')"':'')+'>'+(it.slika ? '<img src="'+it.slika+'">' : it.ikonica||'💊')+'</div>'+
           '<div class="gc-name">'+(it.pinned?'📌 ':'')+escapeHtml(displayNaziv(it.naziv))+'</div>'+
           '<div class="gc-sub">'+[it.tip, it.kategorija].filter(Boolean).map(escapeHtml).join(' · ')+'</div>'+
-          (s.label ? '<div class="med-badge gc-badge '+badgeClass+'">'+s.label+'</div>' : '')+
+          (nab ? '<div class="nab-tag">🛒 Nema — za kupovinu</div>' : (s.label ? '<div class="med-badge gc-badge '+badgeClass+'">'+s.label+'</div>' : ''))+
           '</div>';
       }).join('')+
       '</div>';
@@ -1397,11 +1447,13 @@ function render(){
         const gk = groupKeyForSort(it);
         let headerHtml = '';
         if(gk!==null && gk!==lastGroup){ headerHtml = '<div class="group-header">'+escapeHtml(gk)+'</div>'; lastGroup = gk; }
-        return headerHtml+'<div class="med-card" id="item-'+it.id+'" onclick="handleCardClick(\''+it.id+'\')" onpointerdown="startCardLongPress(\''+it.id+'\')" onpointerup="cancelCardLongPress()" onpointerleave="cancelCardLongPress()" onpointercancel="cancelCardLongPress()">'+
+        const nab = isZaNabavku(it.id);
+        return headerHtml+'<div class="med-card'+(nab?' za-nabavku':'')+'" id="item-'+it.id+'" onclick="handleCardClick(\''+it.id+'\')" onpointerdown="startCardLongPress(\''+it.id+'\')" onpointerup="cancelCardLongPress()" onpointerleave="cancelCardLongPress()" onpointercancel="cancelCardLongPress()">'+
           '<div class="med-thumb"'+(it.slika?' onclick="event.stopPropagation(); openPhotoFullScreen(\''+it.id+'\')"':'')+'>'+(it.slika ? '<img src="'+it.slika+'">' : it.ikonica||'💊')+'</div>'+
           '<div class="med-info"><div class="med-name">'+(it.pinned?'📌 ':'')+escapeHtml(displayNaziv(it.naziv))+'</div>'+
-          '<div class="med-sub">'+[it.tip, it.kategorija].filter(Boolean).map(escapeHtml).join(' · ')+'</div></div>'+
-          (s.label ? '<div class="med-badge '+badgeClass+'">'+s.label+'</div>' : '')+
+          '<div class="med-sub">'+[it.tip, it.kategorija].filter(Boolean).map(escapeHtml).join(' · ')+'</div>'+
+          (nab ? '<div class="nab-tag">🛒 Nema — na spisku za kupovinu</div>' : '')+'</div>'+
+          (!nab && s.label ? '<div class="med-badge '+badgeClass+'">'+s.label+'</div>' : '')+
           '</div>';
       }).join('');
   }
@@ -1597,7 +1649,7 @@ function confirmDeleteItem(id, swapFromFn){
 
 /* ---------- ADD / EDIT FORM (draft-based, da ne izgubi unos pri osvezavanju zbog fotografije) ---------- */
 const KNOWN_TYPES = ['Lek na recept','Lek bez recepta','Suplement','Vitamin','Krema','Probiotik','Protein'];
-const APP_VERSION = 61; /* svaka objava: +1, isti broj u linku ?v=N i u keš imenu sw.js */
+const APP_VERSION = 62; /* svaka objava: +1, isti broj u linku ?v=N i u keš imenu sw.js */
 /* MODUL ai-dnevnik v1 — izvor: Arhiva v174 (Podešavanja → AI obrada: trošak i poslednje obrade, probano 20.10.2026.)
 Upotreba (uz modul gemini v2):
   const log = [], t0 = Date.now();
@@ -3180,6 +3232,7 @@ function openHelpScreen(){
     { t:'AI ćaskanje', c:'Dugme "AI" gore — postavi pitanje o svojoj apoteci ("Šta imam za glavobolju?", "Šta mi ističe?"). AI može i da predloži izmenu ili brisanje, ali ništa se ne menja dok sam ne potvrdiš. Kad je Google AI preopterećen, aplikacija sama ponovi zahtev i proba rezervni model; ako ni to ne uspe, kaže ti da probaš za par minuta.' },
     { t:'Izmena podataka', c:'Dodir na polje označi ceo tekst: kucanjem ga zameniš. Za izmenu dela teksta dodirni još jednom tamo gde želiš kursor, pa briši ili kucaj normalno. Taster za brisanje na označenom ili praznom polju ne briše, nego te vrati na prethodno polje.' },
     { t:'Spisak za kupovinu', c:'Dugme "Kupovina" otvara spisak (tačka na njemu znači da nešto treba kupiti) — može da se doda bilo šta, čak i ono čega još nema u apoteci. Kvačica označava kupljeno, "🧹 Očisti kupljeno" briše sve kupljeno odjednom.' },
+    { t:'Lek koga nema', c:'Lek koji staviš na spisak za kupovinu sa njegove kartice (dugi pritisak ili detalji) na glavnom spisku postaje bled i umesto roka piše "🛒 Nema — na spisku za kupovinu". Kad ga u Kupovini označiš kvačicom kao kupljen, oznaka nestane, a aplikacija ponudi da upišeš rok nove kutije ("Preskoči" ostavlja stari rok). Lek ukucan ručno u Kupovini nije vezan za karticu, pa oznake nema. Zvonce "ističe uskoro" radi kao i do sada.' },
     { t:'Brzi meni', c:'Dug pritisak (drži prst) na kartici leka otvara brzi meni — dodaj na spisak za kupovinu ili obriši, bez da prvo ulaziš u detalje.' },
     { t:'Obaveštenja', c:'Sve poruke aplikacije pojavljuju se gore, u okviru sa velikim slovima: zeleno kad je nešto urađeno, crveno kad nešto nije uspelo. Ekran se spusti ispod okvira, pa ništa nije prekriveno. Okvir nestane sam (posle 4 sekunde, greška posle 6).' },
     { t:'Brisanje prevlačenjem', c:'U prikazu spiska povuci karticu leka prstom ulevo: ispod nje se pojavi crveno dugme "Izbriši". Dodir na njega traži potvrdu, pa lek ide u korpu. Dodir bilo gde drugde vraća karticu na mesto.' },
