@@ -173,7 +173,7 @@
   .badge-expired{ background:var(--bg-elevated); color:var(--text-dim); }
   .badge-missing{ background:var(--bg-elevated); color:var(--text-dim); }
 
-  .empty{ text-align:center; color:var(--text-dim); padding:60px 24px; font-size:14.5px; line-height:1.7; }
+  .empty{ text-align:left; color:var(--text-dim); padding:60px 24px; font-size:14.5px; line-height:1.7; }
 
   /* ---- Bottom bar ---- */
   .bottom-bar{ position:fixed; bottom:0; left:0; right:0; max-width:520px; margin:0 auto; padding:10px 14px calc(10px + env(safe-area-inset-bottom)); background:var(--bg); border-top:1px solid var(--line); box-shadow:0 -4px 14px rgba(43,43,36,0.06); }
@@ -290,7 +290,7 @@
   .chat-header h2{ font-size:16px; font-weight:700; color:var(--green-deep); flex:1; margin:0; }
   .chat-close-btn{ width:34px; height:34px; border-radius:9px; border:1px solid var(--line); background:var(--bg-elevated); color:var(--green-deep); font-size:15px; cursor:pointer; display:flex; align-items:center; justify-content:center; flex:none; }
   .chat-messages{ flex:1; overflow-y:auto; padding:14px; display:flex; flex-direction:column; gap:10px; }
-  .chat-empty{ color:var(--text-dim); font-size:13px; text-align:center; margin-top:40px; padding:0 20px; line-height:1.6; }
+  .chat-empty{ color:var(--text-dim); font-size:13px; text-align:left; margin-top:40px; padding:0 20px; line-height:1.6; }
   .chat-bubble{ max-width:84%; padding:10px 13px; border-radius:15px; font-size:13.5px; line-height:1.45; white-space:pre-wrap; }
   .chat-bubble.user{ align-self:flex-end; background:var(--green-deep); color:var(--on-accent); border-bottom-right-radius:4px; }
   .chat-bubble.ai{ align-self:flex-start; background:var(--bg-elevated); border:1px solid var(--line); color:var(--text); border-bottom-left-radius:4px; }
@@ -314,10 +314,10 @@
   .chat-action-cancel{ background:var(--surface); border:1px solid var(--line); color:var(--text); }
   .chat-input-row{ display:flex; gap:8px; align-items:center; padding:11px 14px; border-top:1px solid var(--line); flex:none; }
   .grid-list{ display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:10px; }
-  .grid-card{ background:var(--bg-card); border:1px solid var(--line); border-radius:16px; padding:13px 10px; display:flex; flex-direction:column; align-items:center; text-align:center; gap:8px; cursor:pointer; position:relative; min-width:0; box-shadow:var(--shadow-card); }
+  .grid-card{ background:var(--bg-card); border:1px solid var(--line); border-radius:16px; padding:13px 10px; display:flex; flex-direction:column; align-items:flex-start; text-align:left; gap:8px; cursor:pointer; position:relative; min-width:0; box-shadow:var(--shadow-card); }
   .grid-card .med-thumb{ width:60px; height:60px; font-size:26px; }
   .gc-name{ font-size:13px; font-weight:600; color:var(--text); line-height:1.3; }
-  .gc-sub{ font-size:10.5px; color:var(--text-dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .gc-sub{ max-width:100%; font-size:10.5px; color:var(--text-dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   /* v62: lek na spisku za kupovinu = nema ga (oznaka umesto roka) */
   .za-nabavku .med-thumb{ opacity:.45; filter:grayscale(1); }
   .za-nabavku .med-name, .za-nabavku .gc-name{ opacity:.6; }
@@ -659,9 +659,14 @@ function dmyFromISO(iso){
   if(iso.length===7){ const [y,m]=iso.split('-'); return m+'.'+y+'.'; }
   const [y,m,d]=iso.split('-'); return d+'.'+m+'.'+y+'.';
 }
+/* v64 (lupa svuda ista, kao Arhiva): ćirilica se pre poređenja svede na latinicu — „бруфен“ nalazi „Brufen“; važi i za proveru duplikata */
+const SR_CYR = {'а':'a','б':'b','в':'v','г':'g','д':'d','ђ':'dj','е':'e','ж':'z','з':'z','и':'i','ј':'j','к':'k','л':'l','љ':'lj','м':'m','н':'n','њ':'nj',
+  'о':'o','п':'p','р':'r','с':'s','т':'t','ћ':'c','у':'u','ф':'f','х':'h','ц':'c','ч':'c','џ':'dz','ш':'s'};
 function foldDiacritics(s){
   if(!s) return '';
-  return s.toLowerCase().replace(/[čć]/g,'c').replace(/š/g,'s').replace(/ž/g,'z').replace(/đ/g,'dj');
+  s = String(s).toLowerCase();
+  if(/[\u0400-\u04ff]/.test(s)) s = s.replace(/[\u0400-\u04ff]/g, c=>SR_CYR[c] || c);
+  return s.replace(/[čć]/g,'c').replace(/š/g,'s').replace(/ž/g,'z').replace(/đ/g,'dj');
 }
 function stemWord(w){
   return (w.length>3 && /[aeiou]$/.test(w)) ? w.slice(0,-1) : w;
@@ -1362,10 +1367,13 @@ function removeShoppingItem(id){
     renderShoppingList(); render();
   }, 'Da, ukloni');
 }
-function clearBoughtItems(){
-  shoppingList = shoppingList.filter(x=>!x.kupljeno);
-  persistShoppingList();
-  renderShoppingList();
+function clearBoughtItems(){   /* v64: svako brisanje uz potvrdu */
+  const n = shoppingList.filter(x=>x.kupljeno).length; if(!n) return;
+  showConfirm('Ukloniti kupljeno ('+n+') sa spiska za kupovinu?', ()=>{
+    shoppingList = shoppingList.filter(x=>!x.kupljeno);
+    persistShoppingList();
+    renderShoppingList();
+  }, 'Da, ukloni');
 }
 
 function sortItems(arr){
@@ -1657,7 +1665,7 @@ function confirmDeleteItem(id, swapFromFn){
 
 /* ---------- ADD / EDIT FORM (draft-based, da ne izgubi unos pri osvezavanju zbog fotografije) ---------- */
 const KNOWN_TYPES = ['Lek na recept','Lek bez recepta','Suplement','Vitamin','Krema','Probiotik','Protein'];
-const APP_VERSION = 63; /* svaka objava: +1, isti broj u linku ?v=N i u keš imenu sw.js */
+const APP_VERSION = 64; /* svaka objava: +1, isti broj u linku ?v=N i u keš imenu sw.js */
 /* MODUL ai-dnevnik v1 — izvor: Arhiva v174 (Podešavanja → AI obrada: trošak i poslednje obrade, probano 20.10.2026.)
 Upotreba (uz modul gemini v2):
   const log = [], t0 = Date.now();
@@ -3234,12 +3242,12 @@ function openHelpScreen(){
     { t:'Skeniranje uputstva', c:'U formi za dodavanje/izmenu, dugme "Skeniraj uputstvo za upotrebu" čita papirić iz kutije (ili PDF) — popunjava način upotrebe, napomene, rok i detaljnije informacije. Ne čuva se kao slika stavke, samo se pročita.' },
     { t:'Nemaš pakovanje pri ruci?', c:'Slika i uputstvo ne moraju biti tvoje sopstvene fotografije — mogu doći odakle god. Kroz Google Objektiv (Google Lens) pretraži lek, sačuvaj sliku pakovanja, i ako Objektiv ponudi uputstvo za upotrebu, traži da ga napravi kao PDF i preuzmi ga. Oboje onda ubaciš u aplikaciju preko Galerije i Dokumenata — isto kao da si sam slikao. Ovo je posebno korisno dok "Pretraži uputstvo na internetu" u aplikaciji ne radi.' },
     { t:'Šta ističe uskoro', c:'Zvonce gore, pored podešavanja: crveni broj na njemu kaže koliko lekova ističe ili je već isteklo. Dodir na zvonce prikazuje samo njih; ponovni dodir ili korak nazad vraća sve. Koliko dana unapred te upozorava podešava se u ovom istom meniju (Podešavanja).' },
-    { t:'Pretraga i sortiranje', c:'"Pretraži" pretražuje naziv, tip, kategoriju i napomenu — ignoriše veliko/malo slovo i kvačice. "Sortiraj" nudi Naziv / Kategorija / Tip / Datum isteka; kod Kategorije i Tipa se pojave i grupni naslovi.' },
+    { t:'Pretraga i sortiranje', c:'"Pretraži" pretražuje naziv, tip, kategoriju i napomenu — ignoriše veliko/malo slovo i kvačice, reči mogu bilo kojim redom i delimično, a može se kucati i ćirilicom. "Sortiraj" nudi Naziv / Kategorija / Tip / Datum isteka; kod Kategorije i Tipa se pojave i grupni naslovi.' },
     { t:'Prikaz liste', c:'Ikonica ▦/☰ menja prikaz između liste (detaljnije) i mreže (kompaktnije, dve kolone). Klik na sliku leka otvara je preko celog ekrana; klik na ostatak kartice otvara detalje.' },
     { t:'Na vrh spiska', c:'Kad spisak pomeriš naniže više od trećine ekrana, dole u sredini se pojavi okruglo dugme sa strelicom nagore. Dodir na njega glatko vraća spisak na vrh, a dugme nestane. Dok kucaš u neko polje, dugmeta nema.' },
     { t:'AI ćaskanje', c:'Dugme "AI" gore — postavi pitanje o svojoj apoteci ("Šta imam za glavobolju?", "Šta mi ističe?"). AI može i da predloži izmenu ili brisanje, ali ništa se ne menja dok sam ne potvrdiš. Kad je Google AI preopterećen, aplikacija sama ponovi zahtev i proba rezervni model; ako ni to ne uspe, kaže ti da probaš za par minuta.' },
     { t:'Izmena podataka', c:'Dodir na polje označi ceo tekst: kucanjem ga zameniš. Za izmenu dela teksta dodirni još jednom tamo gde želiš kursor, pa briši ili kucaj normalno. Taster za brisanje na označenom ili praznom polju ne briše, nego te vrati na prethodno polje.' },
-    { t:'Spisak za kupovinu', c:'Dugme "Kupovina" otvara spisak (tačka na njemu znači da nešto treba kupiti) — može da se doda bilo šta, čak i ono čega još nema u apoteci. Kvačica označava kupljeno, "🧹 Očisti kupljeno" briše sve kupljeno odjednom.' },
+    { t:'Spisak za kupovinu', c:'Dugme "Kupovina" otvara spisak (tačka na njemu znači da nešto treba kupiti) — može da se doda bilo šta, čak i ono čega još nema u apoteci. Kvačica označava kupljeno, "🧹 Očisti kupljeno" (uz potvrdu) uklanja sve kupljeno odjednom.' },
     { t:'Lek koga nema', c:'Lek koji staviš na spisak za kupovinu sa njegove kartice (dugi pritisak ili detalji) na glavnom spisku postaje bled i umesto roka piše "🛒 Nema — na spisku za kupovinu". Kad ga u Kupovini označiš kvačicom kao kupljen, oznaka nestane, a aplikacija ponudi da upišeš rok nove kutije ("Preskoči" ostavlja stari rok). Lek ukucan ručno u Kupovini nije vezan za karticu, pa oznake nema. Zvonce "ističe uskoro" radi kao i do sada.' },
     { t:'Brzi meni', c:'Dug pritisak (drži prst) na kartici leka otvara brzi meni — dodaj na spisak za kupovinu ili obriši, bez da prvo ulaziš u detalje.' },
     { t:'Obaveštenja', c:'Sve poruke aplikacije pojavljuju se gore, u okviru sa velikim slovima: zeleno kad je nešto urađeno, crveno kad nešto nije uspelo. Okvir lebdi preko gornjeg reda, a ekran ostaje na mestu, pa ne gubite mesto na kom radite. Nestane sam (posle 4 sekunde, greška posle 6); da ga sklonite ranije, dodirnite ga ili gurnite nagore.' },
@@ -3304,7 +3312,7 @@ document.addEventListener('keydown', function onceK(){
 }, {once:true});
 function showExitConfirm(){
   const b = document.createElement('div'); b.className='modal-backdrop'; b.id='exitBackdrop';
-  b.innerHTML = '<div class="modal" style="text-align:center;">'+
+  b.innerHTML = '<div class="modal" style="text-align:left;">'+
     '<div style="font-size:128px; line-height:1; margin-bottom:10px;">🚪</div>'+
     '<h2 class="serif">Izlazak iz aplikacije</h2>'+
     '<p style="font-size:14.5px; color:var(--text); line-height:1.5; margin:0 0 20px;">Da li sigurno želite da izađete?</p>'+
