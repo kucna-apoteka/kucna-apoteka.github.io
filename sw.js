@@ -1,4 +1,4 @@
-/* Service worker — Apoteka v65 (opšte smernice §7, uzor Zakazivanje v107): SAČUVANA KOPIJA PRVO.
+/* Service worker — Apoteka v66 (opšte smernice §7, uzor Zakazivanje v107): SAČUVANA KOPIJA PRVO.
    - Otvaranje sa ikone: odmah sačuvana kopija (bez čekanja mreže), a nova verzija se u pozadini preuzme
      i vidi se od SLEDEĆEG otvaranja.
    - Link sa ?v=N (posle objave): uvek prvo mreža → odmah najnovija verzija (i ona postaje sačuvana kopija).
@@ -6,7 +6,7 @@
    - activate briše samo SVOJ stari keš (prefiks apoteka-cache-), tuđi ne dira.
    Nova verzija sw.js (novi CACHE_NAME) pri instalaciji uzima sveže fajlove mimo HTTP keša (cache:'reload'). */
 const PREFIKS = 'apoteka-cache-';
-const CACHE_NAME = 'apoteka-cache-v65';
+const CACHE_NAME = 'apoteka-cache-v66';
 const FILES_TO_CACHE = [
   './',
   './index.html',
