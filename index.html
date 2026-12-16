@@ -100,8 +100,8 @@
   .icon-btn{ width:38px; height:38px; border-radius:11px; background:var(--bg-card); border:1px solid var(--line); color:var(--green-deep); font-size:15px; display:flex; align-items:center; justify-content:center; cursor:pointer; flex:none; box-shadow:0 1px 2px rgba(43,43,36,0.05); }
   .cart-dot{ position:absolute; top:5px; right:5px; width:9px; height:9px; border-radius:50%; background:var(--coral); border:2px solid var(--bg-card); }
   .search-wrap{ display:flex; align-items:center; background:var(--bg-card); border:1px solid var(--line); border-radius:12px; padding:0 4px 0 13px; box-shadow:0 1px 2px rgba(43,43,36,0.05); }
-  .search-wrap input{ flex:1; border:none; background:transparent; padding:10px 8px; font-size:14px; color:var(--text); font-family:inherit; }
-  .search-wrap input::placeholder{ color:var(--text-dim); }
+  .search-wrap input, .search-wrap textarea{ flex:1; border:none; background:transparent; padding:10px 8px; font-size:14px; color:var(--text); font-family:inherit; }
+  .search-wrap input::placeholder, .search-wrap textarea::placeholder{ color:var(--text-dim); }
   .search-wrap .sicon{ color:var(--text-dim); font-size:13px; }
 
 
@@ -185,8 +185,15 @@
   .plus-btn{ width:46px; height:46px; border-radius:50%; border:1px solid var(--line); background:var(--bg-card); color:var(--green-deep); font-size:22px; font-weight:600; display:flex; align-items:center; justify-content:center; cursor:pointer; flex:none; line-height:1; box-shadow:0 1px 3px rgba(43,43,36,0.08); }
   .chat-btn{ font-size:18px; }
   .entry-input-wrap{ flex:1; min-width:0; position:relative; display:flex; align-items:center; background:var(--bg-card); border:1px solid var(--line); border-radius:24px; padding:4px 4px 4px 15px; }
-  .entry-input-wrap input{ flex:1; min-width:0; border:none; background:transparent; padding:9px 6px; font-size:14.5px; color:var(--text); font-family:inherit; }
-  .entry-input-wrap input::placeholder{ color:var(--text-dim); }
+  .entry-input-wrap input, .entry-input-wrap textarea{ flex:1; min-width:0; border:none; background:transparent; padding:9px 6px; font-size:14.5px; color:var(--text); font-family:inherit; }
+  .entry-input-wrap input::placeholder, .entry-input-wrap textarea::placeholder{ color:var(--text-dim); }
+  /* v67: jednoredna polja su textarea.one-line umesto input — Chrome na Androidu tada iznad tastature ne nudi traku
+     lozinka/kartica/adresa (rešenje preuzeto iz Stanja guma, probano na Zoranovom telefonu). Izuzetak: polje API ključa (lozinka). */
+  textarea.one-line, .field textarea.one-line{ resize:none; overflow:hidden; white-space:pre; line-height:1.25; min-height:0; height:auto; display:block; box-sizing:border-box; }
+  .search-wrap textarea.one-line, .entry-input-wrap textarea.one-line{ outline:none; }
+  .sugg{ display:flex; flex-wrap:wrap; gap:6px; margin-top:7px; }
+  .sugg:empty{ display:none; }
+  .sugg button{ border:1px solid var(--line); background:var(--bg-card); color:var(--green-deep); border-radius:16px; padding:6px 11px; font-size:13px; font-family:inherit; cursor:pointer; }
   .send-btn{ width:50px; height:50px; border-radius:50%; border:none; background:linear-gradient(150deg, var(--green), var(--green-deep)); color:var(--on-accent); font-size:19px; cursor:pointer; flex:none; box-shadow:0 3px 10px rgba(40,64,47,0.35); }
 
   /* ---- Modal / overlay ---- */
@@ -210,7 +217,7 @@
   .save-btn{ background:linear-gradient(150deg, var(--green), var(--green-deep)); color:var(--on-accent); }
   /* v53: broj dana sa „Sačuvaj“ pored polja (kao prevodilac v99); boje dugmeta iz .save-btn svake teme */
   .save-row{ display:flex; gap:8px; align-items:stretch; }
-  .save-row input{ flex:1; min-width:0; }
+  .save-row input, .save-row textarea{ flex:1; min-width:0; }
   .set-body .save-mini{ flex:none; padding:0 18px; border:none; border-radius:11px; font-size:14.5px; font-weight:700; font-family:inherit; cursor:pointer; }
   .set-body .save-mini:disabled{ opacity:.35; pointer-events:none; }
   .days-err{ display:none; font-size:12.5px; font-weight:600; color:var(--coral); margin-top:5px; }
@@ -393,7 +400,7 @@
 :is([data-theme="banka"],[data-theme="crna"],[data-theme="koza"]) .bottom-bar{ left:10px; right:10px; bottom:calc(10px + env(safe-area-inset-bottom)); padding:8px; border-radius:34px; }
 :is([data-theme="banka"],[data-theme="crna"],[data-theme="koza"]) .plus-btn{ width:44px; height:44px; border:none; box-shadow:none; }
 :is([data-theme="banka"],[data-theme="crna"],[data-theme="koza"]) .entry-input-wrap{ background:transparent; border:none; padding-left:6px; }
-:is([data-theme="banka"],[data-theme="crna"],[data-theme="koza"]) .entry-input-wrap input:focus, :is([data-theme="banka"],[data-theme="crna"],[data-theme="koza"]) .search-wrap input:focus{ outline:none; }
+:is([data-theme="banka"],[data-theme="crna"],[data-theme="koza"]) .entry-input-wrap input:focus, :is([data-theme="banka"],[data-theme="crna"],[data-theme="koza"]) .search-wrap input:focus, :is([data-theme="banka"],[data-theme="crna"],[data-theme="koza"]) .entry-input-wrap textarea:focus, :is([data-theme="banka"],[data-theme="crna"],[data-theme="koza"]) .search-wrap textarea:focus{ outline:none; }
 :is([data-theme="banka"],[data-theme="crna"],[data-theme="koza"]) .send-btn{ width:50px; height:50px; display:flex; align-items:center; justify-content:center; }
 :is([data-theme="banka"],[data-theme="crna"],[data-theme="koza"]) .chat-input-row .send-btn, :is([data-theme="banka"],[data-theme="crna"],[data-theme="koza"]) .chat-input-row .entry-input-wrap{ }
 :is([data-theme="banka"],[data-theme="crna"],[data-theme="koza"]) .chat-input-row .entry-input-wrap{ background:var(--bg-card); border:1px solid var(--line); border-radius:24px; }
@@ -554,7 +561,7 @@ html[data-theme="ponoc"]{
 [data-theme="ponoc"] .bottom-bar{ background:#000; border-top:1px solid var(--line); box-shadow:none; }
 [data-theme="ponoc"] .plus-btn{ background:#000; border:1px solid var(--line); color:var(--accent); box-shadow:none; }
 [data-theme="ponoc"] .entry-input-wrap{ background:#000; border:1px solid var(--line); border-radius:999px; }
-[data-theme="ponoc"] .entry-input-wrap input:focus, [data-theme="ponoc"] .search-wrap input:focus{ outline:none; }
+[data-theme="ponoc"] .entry-input-wrap input:focus, [data-theme="ponoc"] .search-wrap input:focus, [data-theme="ponoc"] .entry-input-wrap textarea:focus, [data-theme="ponoc"] .search-wrap textarea:focus{ outline:none; }
 [data-theme="ponoc"] .entry-input-wrap:focus-within, [data-theme="ponoc"] .search-wrap:focus-within{ border-color:#2F6B45; }
 [data-theme="ponoc"] .send-btn{ width:54px; height:54px; display:flex; align-items:center; justify-content:center; background:var(--g-grad); color:var(--on-accent); box-shadow:0 4px 12px rgba(0,0,0,.35), var(--g-shine); }
 /* dugmad */
@@ -1308,7 +1315,7 @@ function renderShoppingList(){
     )+
     '</div>'+
     '<div class="chat-input-row">'+
-    '<div class="entry-input-wrap"><input type="text" id="shoppingInput" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Dodaj na spisak..." onkeydown="if(event.key===\'Enter\') submitShoppingInput()"></div>'+
+    '<div class="entry-input-wrap"><textarea rows="1" wrap="off" class="one-line" enterkeyhint="send" data-own-enter="1" id="shoppingInput" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Dodaj na spisak..." onkeydown="if(event.key===\'Enter\') submitShoppingInput()"></textarea></div>'+
     '<button class="send-btn" onclick="submitShoppingInput()">'+ic('➤','send')+'</button>'+
     '</div></div>';
 }
@@ -1495,7 +1502,7 @@ function render(){
     '<button class="icon-btn" onclick="openSettings()" title="Podešavanja">'+ic('⚙','gear')+'</button>'+
     '</div>'+
     (searchOpen
-      ? '<div class="search-wrap home-search"><span class="sicon">'+ic('🔍','search')+'</span><input id="searchInput" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Pretraži naziv, kategoriju, napomenu..." value="'+escapeHtml(searchQuery)+'" oninput="setSearch(this.value)" autofocus><button class="search-x" onclick="toggleSearch()" aria-label="Zatvori pretragu">✕</button></div>'
+      ? '<div class="search-wrap home-search"><span class="sicon">'+ic('🔍','search')+'</span><textarea rows="1" wrap="off" class="one-line" enterkeyhint="search" id="searchInput" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Pretraži naziv, kategoriju, napomenu..." oninput="setSearch(this.value)" autofocus>'+escapeHtml(searchQuery)+'</textarea><button class="search-x" onclick="toggleSearch()" aria-label="Zatvori pretragu">✕</button></div>'
       : '<div class="home-sq-row">'+
         '<button class="home-sq sq-main" onclick="openAddSheet()"><span class="sq-box">'+HOME_IC.plus+'</span>Dodaj</button>'+
         '<button class="home-sq" onclick="toggleSearch()"><span class="sq-box">'+HOME_IC.search+'</span>Pretraži</button>'+
@@ -1675,7 +1682,7 @@ function confirmDeleteItem(id, swapFromFn){
 
 /* ---------- ADD / EDIT FORM (draft-based, da ne izgubi unos pri osvezavanju zbog fotografije) ---------- */
 const KNOWN_TYPES = ['Lek na recept','Lek bez recepta','Suplement','Vitamin','Krema','Probiotik','Protein'];
-const APP_VERSION = 66; /* svaka objava: +1, isti broj u linku ?v=N i u keš imenu sw.js */
+const APP_VERSION = 67; /* svaka objava: +1, isti broj u linku ?v=N i u keš imenu sw.js */
 /* MODUL ai-dnevnik v1 — izvor: Arhiva v174 (Podešavanja → AI obrada: trošak i poslednje obrade, probano 20.10.2026.)
 Upotreba (uz modul gemini v2):
   const log = [], t0 = Date.now();
@@ -1841,7 +1848,7 @@ function addFromPhoto(kind){
 }
 function openAddTextSheet(){
   openHomeSheet(sheetHead('Ukucaj ili izgovori')+
-    '<input id="addTextInput" class="hs-input" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="npr. Brufen 400, jedna posle jela" onkeydown="if(event.key===\'Enter\') submitQuickText()">'+
+    '<textarea rows="1" wrap="off" class="hs-input one-line" enterkeyhint="send" data-own-enter="1" id="addTextInput" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="npr. Brufen 400, jedna posle jela" onkeydown="if(event.key===\'Enter\') submitQuickText()"></textarea>'+
     '<div class="hs-hint">Za glas dodirni mikrofon na tastaturi. AI sam raspoređuje naziv, doziranje i rok po poljima.</div>'+
     '<button class="hs-go" onmousedown="event.preventDefault()" onclick="submitQuickText()">Dodaj</button>');
   const el = document.getElementById('addTextInput'); if(el) el.focus();
@@ -1857,7 +1864,7 @@ let chatMessages = [];
 let chatCloseFn = null;
 function openChatMode(){
   chatMessages = [];
-  renderChatOverlay();
+  renderChatOverlay(true);
   chatCloseFn = ()=>{ const el=document.getElementById('chatOverlayRoot'); if(el) el.remove(); chatCloseFn=null; };
   pushOverlay(chatCloseFn);
 }
@@ -1970,7 +1977,8 @@ function cancelChatActions(msgIdx){
   chatMessages.push({role:'ai', text:'U redu, izmene nisu primenjene.'});
   renderChatOverlay();
 }
-function renderChatOverlay(){
+/* v67: focusOnInput samo pri otvaranju četa — kad stigne odgovor, tastatura se NE podiže sama. */
+function renderChatOverlay(focusOnInput){
   let root = document.getElementById('chatOverlayRoot');
   if(!root){ root = document.createElement('div'); root.id='chatOverlayRoot'; document.body.appendChild(root); }
   root.innerHTML = '<div class="chat-overlay">'+
@@ -1991,17 +1999,16 @@ function renderChatOverlay(){
     )+
     '</div>'+
     '<div class="chat-input-row">'+
-    '<div class="entry-input-wrap"><input type="text" id="chatInputField" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Postavi pitanje..." onkeydown="if(event.key===\'Enter\') sendChatMessage()"></div>'+
+    '<div class="entry-input-wrap"><textarea rows="1" wrap="off" enterkeyhint="send" class="one-line" data-own-enter="1" id="chatInputField" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Postavi pitanje..." onkeydown="if(event.key===\'Enter\') sendChatMessage()"></textarea></div>'+
     '<button class="send-btn" onclick="sendChatMessage()">'+ic('➤','send')+'</button>'+
     '</div></div>';
   const msgsEl = document.getElementById('chatMessagesEl');
   if(msgsEl) msgsEl.scrollTop = msgsEl.scrollHeight;
-  const inp = document.getElementById('chatInputField');
-  if(inp) inp.focus();
+  if(focusOnInput){ const inp = document.getElementById('chatInputField'); if(inp) inp.focus(); }
 }
 async function sendChatMessage(){
   const inp = document.getElementById('chatInputField');
-  const text = inp ? inp.value.trim() : '';
+  const text = inp ? inp.value.replace(/[\r\n]+/g,' ').trim() : '';
   if(!text) return;
   if(inp) inp.value = '';
   const historyBefore = chatMessages.slice();
@@ -2386,6 +2393,54 @@ function setRokPart(){
   rokPartY = document.getElementById('fRokY').value;
   formDraft.rok = (rokPartM && rokPartY) ? rokPartY+'-'+rokPartM : '';
 }
+/* MODUL jednoredna polja (Apoteka v67, uzor Stanje guma v18/v19) — textarea.one-line umesto input type=text.
+   - Enter (i Gboard-ov insertLineBreak, koji stiže kao taster 229) NE upisuje novi red: dobija ga polje kao taster Enter.
+     Polje sa sopstvenom radnjom (data-own-enter: pošalji, dodaj, sačuvaj) radi tu radnju; ostala → data-next polje, ili se
+     tastatura skloni.
+   - Nalepljen tekst sa više redova postaje jedan red (samo pri lepljenju — dok Gboard kuca/diktira, kod ne menja tekst).
+   - data-sugg: predlozi ispod polja (zamena za <datalist>, koji textarea nema) — dodir upisuje predlog. */
+let SUGG_LISTS = { tip: [], kategorija: [] };
+function olIs(el){ return el && el.classList && el.classList.contains('one-line'); }
+document.addEventListener('keydown', (e)=>{
+  const el = e.target; if(!olIs(el) || e.key !== 'Enter') return;
+  e.preventDefault();
+  if(el.hasAttribute('data-own-enter')) return;          /* radnju radi polje (svoj onkeydown/listener) */
+  const n = el.dataset.next ? document.getElementById(el.dataset.next) : null;
+  if(n){ try{ n.focus({ preventScroll:false }); }catch(err){ n.focus(); } } else el.blur();
+}, true);
+document.addEventListener('beforeinput', (e)=>{
+  const el = e.target; if(!olIs(el)) return;
+  if(e.inputType === 'insertLineBreak' || e.inputType === 'insertParagraph'){
+    e.preventDefault(); e.stopImmediatePropagation();
+    el.dispatchEvent(new KeyboardEvent('keydown', { key:'Enter', code:'Enter', bubbles:true, cancelable:true }));
+    return;
+  }
+  if(e.inputType === 'insertFromPaste'){
+    const t = (e.dataTransfer && e.dataTransfer.getData('text/plain')) || e.data || '';
+    if(/[\r\n]/.test(t)){
+      e.preventDefault();
+      el.setRangeText(t.replace(/\s*[\r\n]+\s*/g,' '), el.selectionStart, el.selectionEnd, 'end');
+      el.dispatchEvent(new Event('input', { bubbles:true }));
+    }
+  }
+}, true);
+function suggRender(el){
+  const box = document.getElementById(el.id+'Sugg'); if(!box) return;
+  const list = SUGG_LISTS[el.dataset.sugg] || [];
+  const q = el.value.trim().toLowerCase();
+  const hits = list.filter(v=> v && v.toLowerCase() !== q && (!q || v.toLowerCase().includes(q))).slice(0, 10);
+  box.innerHTML = hits.map(v=>'<button type="button" onmousedown="event.preventDefault()" onclick="suggPick(\''+el.id+'\', this.textContent)">'+escapeHtml(v)+'</button>').join('');
+}
+function suggPick(id, val){
+  const el = document.getElementById(id); if(!el) return;
+  disarmField(el, false);
+  el.value = val;
+  updateDraft(el.dataset.sugg, val);
+  const box = document.getElementById(id+'Sugg'); if(box) box.innerHTML = '';
+}
+document.addEventListener('focusin', (e)=>{ const el = e.target; if(olIs(el) && el.dataset.sugg) setTimeout(()=>suggRender(el), 0); });
+document.addEventListener('input', (e)=>{ const el = e.target; if(olIs(el) && el.dataset.sugg) suggRender(el); });
+document.addEventListener('focusout', (e)=>{ const el = e.target; if(olIs(el) && el.dataset.sugg){ const box = document.getElementById(el.id+'Sugg'); if(box) box.innerHTML = ''; } });
 /* MODUL gboard-backspace v3 — v3 (Apoteka v56): polje za lozinku/ključ pokazuje tačkice umesto starog teksta.
    v2 — izvor: Zakazivanje guma v13 (probano na Zoranovom telefonu 26.10.2026: mikrofon iz prvog dodira,
    Backspace nazad bez brisanja). ZAMENJUJE v1 (Apoteka v47) — v1 ima grešku sa mikrofonom Gboard-a.
@@ -2463,6 +2518,7 @@ function wireFormFields(){
 }
 function renderItemForm(){
   const cats = knownCategories();
+  SUGG_LISTS = { tip: KNOWN_TYPES.slice(), kategorija: cats.slice() };
   let b = document.getElementById('formBackdrop');
   const isNew = !b;
   if(isNew){ b = document.createElement('div'); b.className='modal-backdrop'; b.id='formBackdrop'; }
@@ -2497,11 +2553,11 @@ function renderItemForm(){
     '<button class="modal-close-x" onclick="closeItemForm()" aria-label="Zatvori">✕</button></div>'+
     '<div class="ff-body">'+
     '<div class="field">'+photoSectionHtml+leafletBtnHtml+leafletQueueHtml+analyzingHtml+warningsHtml+'</div>'+
-    '<div class="field"><label>Naziv</label><input id="fNaziv" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" value="'+escapeHtml(formDraft.naziv)+'" oninput="updateDraft(\'naziv\',this.value)" placeholder="npr. Brufen 400mg"></div>'+
-    '<div class="field"><label>Tip</label><input id="fTip" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" list="typeList" value="'+escapeHtml(formDraft.tip)+'" oninput="updateDraft(\'tip\',this.value)" placeholder="izaberi ili upiši svoj">'+
-    '<datalist id="typeList">'+KNOWN_TYPES.map(t=>'<option value="'+t+'">').join('')+'</datalist></div>'+
-    '<div class="field"><label>Kategorija (za šta se koristi)</label><input id="fKategorija" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" list="catList" value="'+escapeHtml(formDraft.kategorija)+'" oninput="updateDraft(\'kategorija\',this.value)" placeholder="npr. Antibiotici, Vitamini, Protiv bolova">'+
-    '<datalist id="catList">'+cats.map(c=>'<option value="'+escapeHtml(c)+'">').join('')+'</datalist></div>'+
+    '<div class="field"><label>Naziv</label><textarea rows="1" wrap="off" class="one-line" enterkeyhint="next" data-next="fTip" id="fNaziv" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" oninput="updateDraft(\'naziv\',this.value)" placeholder="npr. Brufen 400mg">'+escapeHtml(formDraft.naziv)+'</textarea></div>'+
+    '<div class="field"><label>Tip</label><textarea rows="1" wrap="off" class="one-line" enterkeyhint="next" data-next="fKategorija" data-sugg="tip" id="fTip" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" oninput="updateDraft(\'tip\',this.value)" placeholder="izaberi ili upiši svoj">'+escapeHtml(formDraft.tip)+'</textarea>'+
+    '<div class="sugg" id="fTipSugg"></div></div>'+
+    '<div class="field"><label>Kategorija (za šta se koristi)</label><textarea rows="1" wrap="off" class="one-line" enterkeyhint="next" data-next="fDoziranje" data-sugg="kategorija" id="fKategorija" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" oninput="updateDraft(\'kategorija\',this.value)" placeholder="npr. Antibiotici, Vitamini, Protiv bolova">'+escapeHtml(formDraft.kategorija)+'</textarea>'+
+    '<div class="sugg" id="fKategorijaSugg"></div></div>'+
     '<div class="field"><label>Način upotrebe</label><textarea id="fDoziranje" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" oninput="updateDraft(\'doziranje\',this.value)" placeholder="npr. 1 tableta na 8h, posle jela">'+escapeHtml(formDraft.doziranje)+'</textarea></div>'+
     '<div class="field"><label>Napomena / upozorenje</label><textarea id="fNapomena" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" oninput="updateDraft(\'napomena\',this.value)" placeholder="npr. ne uzimati na prazan stomak">'+escapeHtml(formDraft.napomena)+'</textarea></div>'+
     '<div class="field"><label>Rok trajanja (mesec i godina)</label>'+rokPickerHtml()+'</div>'+
@@ -3040,7 +3096,7 @@ function renderSettingsTiles(){
    ispravan (1–365). Izlazak bez čuvanja ne menja ništa: ekran se pri sledećem ulasku crta iz sačuvane vrednosti.
    Gboard zaštita: wireBackspace (modul gboard-backspace v3, v56), uvezana u setSettingsView. */
 function daysFieldHtml(id, val){
-  return '<div class="save-row"><input type="text" id="'+id+'" inputmode="numeric" maxlength="3" enterkeyhint="done" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" value="'+val+'">'+
+  return '<div class="save-row"><textarea rows="1" wrap="off" class="one-line" id="'+id+'" inputmode="numeric" maxlength="3" enterkeyhint="done" data-own-enter="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">'+val+'</textarea>'+
     '<button type="button" class="save-btn save-mini" id="'+id+'Save" disabled>Sačuvaj</button></div>'+
     '<div class="days-err" id="'+id+'Err">Upiši broj od 1 do 365.</div>';
 }
