@@ -6,7 +6,7 @@
    - activate briše samo SVOJ stari keš (prefiks apoteka-cache-), tuđi ne dira.
    Nova verzija sw.js (novi CACHE_NAME) pri instalaciji uzima sveže fajlove mimo HTTP keša (cache:'reload'). */
 const PREFIKS = 'apoteka-cache-';
-const CACHE_NAME = 'apoteka-cache-v71';
+const CACHE_NAME = 'apoteka-cache-v72';
 const IZD = 'apoteka-izdvoji-1';   // alat za „Ukloni pozadinu“ (oko 8 MB): nova verzija aplikacije ga NE briše
 const FILES_TO_CACHE = [
   './',

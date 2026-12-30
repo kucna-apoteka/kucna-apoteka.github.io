@@ -1005,7 +1005,8 @@ function applyBackup(backup){
 }
 /* ================= KOPIJA SAMA NA GOOGLE DRIVE (v71, Zoran 30.12.2026. „To je to“; kopija bloka iz Spiska nabavke v33) =================
    Jedna skripta na Zoranovom nalogu za sve veb aplikacije (smernice: alati/kopija-drive), polje `app` = posebna fascikla.
-   Slika leka (dataURL u `items`) = poseban fajl, ime = otisak sadržaja, šalje se jednom; `spisak-<vreme>-<lekova>-<slika>.json` je POSLEDNJI korak, pa prekid
+   v72 (Zoran 30.12.: „jako sporo“): svaka poruka skripti ima 5 poziva ka Drive-u i ide jedna po jedna, pa je sporost = broj poruka, ne podaci. Zato sve NOVE slike idu
+   zajedno u paket `Slike/<otisak>.json` {ime slike: base64}; `paketi` u spisku kaže gde je koja. Slike poslate u v71 pojedinačno ostaju važeće. Slika se šalje jednom; `spisak-<vreme>-<lekova>-<slika>.json` je POSLEDNJI korak, pa prekid
    nikad ne ostavlja polovičnu kopiju. Čuvaju se sve iz poslednjeg meseca, a najmanje 3. Rok = `apoteka:backupIntervalDays` (isto polje je podsetnik dok Drive nije povezan).
    `apoteka:kd*`: Url i Pass samo na ovom telefonu, NIKAD u kopiju ni u dnevnik. text/plain = bez CORS predupita. */
 const KD_APP = 'kucna-apoteka', KD_GDE = 'Kopije aplikacija › Kućna apoteka';
@@ -1043,42 +1044,58 @@ async function kdStanje(){
 }
 async function kdSpisak(ime){ const b = JSON.parse(kdIzB64((await kdZovi({ radnja:'citaj', ime })).podaci)); if(!b || b.app !== KD_APP || !Array.isArray(b.items)) throw new Error('oblik'); return b; }
 const _kdOt = new Map();   /* slika (dataURL) → {ime, m, v}; važi za jedno slanje i sledeća, čisti se na trenutne slike */
+const KD_PAKET = 3000000;   /* najviše znakova slika u jednom paketu */
+function kdPak(){ try{ const o = JSON.parse(kdGet('Pak') || '{}'); return o && typeof o === 'object' ? o : {}; }catch(e){ return {}; } }   /* {ime slike: ime paketa} već na Drive-u */
 async function kdKopija(korak){
   if(kdPrazno()) return false;
-  const man = JSON.parse(JSON.stringify(buildBackup())); man.app = KD_APP; man.format = 2;   /* snimak odmah: izmene tokom slanja idu u sledeću kopiju */
-  const s = await kdStanje(), pend = kdGet('Pend'), trebaju = new Set(), posao = [], zive = new Set(); let br = 0;
+  const man = JSON.parse(JSON.stringify(buildBackup())); man.app = KD_APP; man.format = 3;   /* snimak odmah: izmene tokom slanja idu u sledeću kopiju */
+  if(_kdCis) await _kdCis;   /* čišćenje i nova kopija nikad u isto vreme: ne sme da se obriše slika na koju se nova oslanja */
+  const s = await kdStanje(), pend = kdGet('Pend'), stari = kdPak(), pak = {}, nove = new Map(), zive = new Set(); let br = 0;
   for(const it of man.items){
     const u = it.slika, m = typeof u === 'string' && /^data:([\w.+-]+\/([\w+.-]+));base64,/.exec(u); if(!m) continue;
     let o = _kdOt.get(u); zive.add(u); br++;
     if(!o){ const c = u.length - m[0].length; o = { ime:'Slike/'+(await kdSha(u))+'.'+(m[2]==='jpeg' ? 'jpg' : /^[a-z0-9]{2,5}$/.test(m[2]) ? m[2] : 'bin'), m:m[1], v: c/4*3 - (u.endsWith('==') ? 2 : u.endsWith('=') ? 1 : 0) }; _kdOt.set(u, o); }
     delete it.slika; it.slikaF = { f:o.ime, m:o.m };
-    if(trebaju.has(o.ime)) continue; trebaju.add(o.ime);
-    if(s.ima.get(o.ime) === o.v && o.ime !== pend) continue;
-    posao.push({ o, u });
+    if(nove.has(o.ime) || pak[o.ime]) continue;
+    const p = stari[o.ime]; if(p && p !== pend && s.ima.get(p) > 0){ pak[o.ime] = p; continue; }
+    if(s.ima.get(o.ime) === o.v && o.ime !== pend) continue;   /* pojedinačna iz v71 */
+    nove.set(o.ime, u.slice(m[0].length));
   }
   [..._kdOt.keys()].forEach(k=>{ if(!zive.has(k)) _kdOt.delete(k); });
-  let n = 0; korak(0, posao.length);
-  for(const x of posao){ kdSet('Pend', x.o.ime); await kdUpisi(x.o.ime, x.o.m, x.u.slice(x.u.indexOf(',')+1), x.o.v); kdSet('Pend', ''); korak(++n, posao.length); }
+  let n = 0, deo = {}, vel = 0, uk = 0; const total = nove.size; korak(0, total);
+  const posalji = async ()=>{
+    if(!uk) return; const t = JSON.stringify(deo), ime = 'Slike/'+(await kdSha(t))+'.json', b = kdB64(t);
+    kdSet('Pend', ime); await kdUpisi(ime, 'application/json', b.p, b.n);
+    Object.keys(deo).forEach(x=>{ pak[x] = ime; }); kdSet('Pak', JSON.stringify(Object.assign({}, stari, pak))); kdSet('Pend', '');   /* prekid posle ovoga: paket se ne šalje ponovo */
+    n += uk; deo = {}; vel = 0; uk = 0; korak(n, total);
+  };
+  for(const [ime, d] of nove){ if(uk && vel + d.length > KD_PAKET) await posalji(); deo[ime] = d; vel += d.length; uk++; }
+  await posalji();
+  man.paketi = {}; man.items.forEach(it=>{ const x = it.slikaF && it.slikaF.f; if(x && pak[x]) man.paketi[x] = pak[x]; });
+  kdSet('Pak', JSON.stringify(pak));
   const ot = await kdSha(kdGet('Url')+JSON.stringify(Object.assign({}, man, { exportedAt:0 })));
   if(kdGet('Sig') === ot && s.spisci.length && s.spisci[0].ime === kdGet('Spisak')) return true;   /* ništa novo */
   const nov = { ts:Date.now() }; nov.ime = 'spisak-'+nov.ts+'-'+man.items.length+'-'+br+'.json';
   const k = kdB64(JSON.stringify(man)); await kdUpisi(nov.ime, 'application/json', k.p, k.n);
   kdSet('Sig', ot); kdSet('Spisak', nov.ime);
-  try{ await kdOcisti(s, nov, trebaju); }catch(e){ console.error('Drive: čišćenje', e); }   /* kopija je gotova; čišćenje sledeći put */
+  const trebaju = new Set(); man.items.forEach(it=>{ const x = it.slikaF && it.slikaF.f; if(x) trebaju.add(pak[x] || x); });
+  _kdCis = kdOcisti(s, nov, trebaju).catch(e=>console.error('Drive: čišćenje', e)).then(()=>{ _kdCis = null; });   /* kopija je gotova; čišćenje u pozadini, ne produžava slanje */
   return true;
 }
+let _kdCis = null;
+/* čisti samo kad neka kopija ispadne iz roka — tada slike i paketi koji nikome ne trebaju */
 async function kdOcisti(s, nov, trebaju){
   const sada = Date.now(), ostaju = [nov].concat(s.spisci).sort((a, b)=>b.ts - a.ts).filter((x, i)=>i < 3 || sada - x.ts <= 31*86400000), ost = new Set(ostaju.map(x=>x.ime));
-  const stari = s.spisci.filter(x=>!ost.has(x.ime)).map(x=>x.ime); if(stari.length) await kdZovi({ radnja:'obrisi', imena:stari });
+  const stari = s.spisci.filter(x=>!ost.has(x.ime)).map(x=>x.ime); if(!stari.length) return; await kdZovi({ radnja:'obrisi', imena:stari });
   let visak = [...s.ima.keys()].filter(i=>KD_SLIKA.test(i) && !trebaju.has(i));
-  for(const x of ostaju){ if(!visak.length) return; if(x.ime === nov.ime) continue; const drzi = new Set((await kdSpisak(x.ime)).items.map(p=>p.slikaF && p.slikaF.f)); visak = visak.filter(i=>!drzi.has(i)); }   /* ne može da se pročita → ništa se ne briše */
+  for(const x of ostaju){ if(!visak.length) return; if(x.ime === nov.ime) continue; const b = await kdSpisak(x.ime), P = b.paketi || {}, drzi = new Set(b.items.map(p=>p.slikaF && (P[p.slikaF.f] || p.slikaF.f))); visak = visak.filter(i=>!drzi.has(i)); }   /* ne može da se pročita → ništa se ne briše */
   if(visak.length) await kdZovi({ radnja:'obrisi', imena:visak });
 }
 function kdRun(){
   if(_kdP) return _kdP; if(!kdOn()) return Promise.resolve(false);
   _kdTry = Date.now(); _kdProg = { n:0, total:0 }; kdOsvezi(); const pre = kdKasni(), url = kdGet('Url'), pass = kdGet('Pass'), isti = ()=>kdGet('Url')===url && kdGet('Pass')===pass;
   _kdP = (async ()=>{
-    try{ const r = await kdKopija((n, total)=>{ if(!isti()) throw new Error('PREKID'); _kdProg = { n, total }; kdOsvezi(); }); if(r && isti()){ kdSet('Last', Date.now()); kdSet('Err', ''); markBackupDone(); } return !!r; }
+    try{ const r = await kdKopija((n, total)=>{ if(!isti()) throw new Error('PREKID'); _kdProg = { n, total }; kdOsvezi(); }); if(r && isti()){ kdSet('Traj', Math.max(1, Math.round((Date.now() - _kdTry)/1000))); kdSet('Last', Date.now()); kdSet('Err', ''); markBackupDone(); } return !!r; }
     catch(e){ const m = String((e && e.message) || e); if(m === 'PREKID' || !isti()) return false; if(m !== 'MREZA') logError('Google Drive', m.slice(0, 160)); kdSet('Err', kdSifra(m)); return false; }
     finally{ _kdP = null; _kdProg = null; if(pre !== kdKasni() || document.querySelector('.backup-reminder-row')) render(); kdOsvezi(); }
   })();
@@ -1089,7 +1106,7 @@ function kdUskoro(ms){ clearTimeout(_kdTm); _kdTm = setTimeout(()=>{ if(_kdStop 
 /* --- ekran --- */
 function kdPloTx(){ if(!kdOn()) return 'Nije uključeno'; if(_kdProg) return _kdProg.total ? 'Šaljem '+_kdProg.n+' / '+_kdProg.total : 'Šaljem…'; const e = kdGet('Err'), l = kdGet('Last'); return e ? (e==='MREZA' ? 'Čeka internet' : 'Kopija nije stigla') : l ? 'Povezano · stigla '+kdKad(l) : 'Povezano · još nije poslata'; }
 function kdStHtml(){
-  const e = kdGet('Err'), l = kdGet('Last'), posl = 'Poslednja: '+(l ? kdKad(l)+', stigla cela' : 'još nije poslata'), rok = kdRok();
+  const e = kdGet('Err'), l = kdGet('Last'), posl = 'Poslednja: '+(l ? kdKad(l)+', stigla cela'+(kdGet('Traj') ? ' za '+kdGet('Traj')+' s' : '') : 'još nije poslata'), rok = kdRok();
   const x = _kdProg ? ['ok', '⟳ Šaljem'+(_kdProg.total ? ' '+_kdProg.n+' / '+_kdProg.total : '…'), 'Ako zatvoriš aplikaciju, sledeći put nastavlja gde je stala.'] : e ? [e==='MREZA' ? '' : 'bad', e==='MREZA' ? 'Čeka internet' : '! Kopija nije stigla', kdErrTxt(e)+'<br>'+posl]
     : ['ok', '✓ Povezano', posl+'<br>'+(!l ? (kdPrazno() ? 'Šalje se kad upišeš prvi lek.' : 'Prva kreće za koji trenutak.') : 'Sledeća: '+(rok > Date.now() ? kdDan(new Date(rok)) : 'kad otvoriš aplikaciju'))+'<br>Na Drive-u: '+KD_GDE];
   return '<b class="'+x[0]+'">'+x[1]+'</b><small>'+x[2]+'</small>';
@@ -1124,12 +1141,12 @@ async function kdPovezi(){
   try{ const r = await kdZovi({ radnja:'proba' }, url, pass); if(r.skripta !== 'kopije-aplikacija') throw new Error('TUDJA'); }
   catch(e){ if(go.isConnected){ go.disabled = false; go.textContent = 'Poveži i proveri'; const m = String(e.message); say(m==='TUDJA' || m==='oblik' ? 'Ovo je skripta druge aplikacije.' : m==='MREZA' ? 'Nema interneta ili odgovora.' : kdErrTxt(m)); } return; }
   if(!go.isConnected) return;   /* izašao pre odgovora: ništa se ne pamti */
-  if(url !== kdGet('Url')) ['Last','Sig','Spisak','Pend'].forEach(k=>kdSet(k, ''));
+  if(url !== kdGet('Url')) ['Last','Sig','Spisak','Pend','Pak','Traj'].forEach(k=>kdSet(k, ''));
   if(!persistChecked('apoteka:kdUrl', url) || !persistChecked('apoteka:kdPass', pass)) return;
   if(dn) setBackupIntervalDays(+dani); kdSet('Err', ''); kdSet('Od', Date.now()); _kdForma = false; _kdTry = 0; kdCrtaj(); render(); showNote('Google Drive je povezan.'); kdUskoro(500);
 }
 async function kdSada(){ if(kdPrazno()){ showNote('Još nema šta da se pošalje.'); return; } const r = await kdRun(); showNote(r ? 'Kopija je stigla na Drive.' : 'Nije poslato. '+kdErrTxt(kdGet('Err')), r ? undefined : {warn:true}); }
-function kdIskljuci(){ showConfirm('Isključiti kopiju na Google Drive? Kopije koje su već tamo ostaju. Za ponovno uključivanje trebaju adresa i lozinka.', ()=>{ ['Url','Pass','Last','Sig','Spisak','Pend','Err','Od'].forEach(k=>kdSet(k, '')); kdCrtaj(); render(); }, 'Da, isključi'); }
+function kdIskljuci(){ showConfirm('Isključiti kopiju na Google Drive? Kopije koje su već tamo ostaju. Za ponovno uključivanje trebaju adresa i lozinka.', ()=>{ ['Url','Pass','Last','Sig','Spisak','Pend','Err','Od','Pak','Traj'].forEach(k=>kdSet(k, '')); kdCrtaj(); render(); }, 'Da, isključi'); }
 /* --- vraćanje --- */
 function kdRec(n, a, b, c){ const d = n%10, x = n%100; return n+' '+(d===1 && x!==11 ? a : d>=2 && d<=4 && (x<12 || x>14) ? b : c); }
 function kdOpis(n, s){ return kdRec(n, 'lek', 'leka', 'lekova')+' · '+kdRec(s, 'slika', 'slike', 'slika'); }
@@ -1159,15 +1176,20 @@ async function kdVratiRad(b){   /* prvo se sve slike preuzmu, pa se tek onda ne�
   if(_kdStop) return; _kdStop = true; showNote('Vraćam kopiju…', {ms:300000});
   try{
     const ovde = new Map(); for(const it of items) if(it.slika) ovde.set(await kdSha(it.slika), it.slika);
-    const sl = b.items.filter(it=>it.slikaF); let fali = 0, n = 0;
-    for(const it of sl){ const p = it.slikaF, h = (KD_SLIKA.exec(p.f||'')||[])[1]; let u = h && ovde.get(h); n++;
-      if(h && !u) try{ const pre = 'data:'+p.m+';base64,'+(await kdZovi({ radnja:'citaj', ime:p.f })).podaci; if(await kdSha(pre) === h){ u = pre; ovde.set(h, u); } }catch(e){ if(String(e && e.message)==='MREZA') throw e; }
-      if(u) it.slika = u; else fali++;
-      if(n%5===0) showNote('Vraćam kopiju… slika '+n+' / '+sl.length, {ms:300000}); }
-    b.items.forEach(it=>{ delete it.slikaF; }); delete b.backupIntervalDays;   /* rok ostaje kakav je sada */
+    const sl = b.items.filter(it=>it.slikaF), P = b.paketi || {}, treba = new Set(); let fali = 0, n = 0;
+    const H = f=>(KD_SLIKA.exec(f||'')||[])[1], mt = {}; sl.forEach(it=>{ mt[it.slikaF.f] = it.slikaF.m; const h = H(it.slikaF.f); if(h && !ovde.has(h)) treba.add(P[it.slikaF.f] || it.slikaF.f); });
+    for(const ime of treba){   /* paket = više slika odjednom; pojedinačna slika = kopija iz v71 */
+      if(treba.size > 1) showNote('Vraćam kopiju… slike '+(++n)+' / '+treba.size, {ms:300000});
+      try{
+        const d = (await kdZovi({ radnja:'citaj', ime })).podaci, X = mt[ime] ? { [ime]:d } : JSON.parse(kdIzB64(d));
+        for(const f of Object.keys(X)){ const h = H(f), u = 'data:'+mt[f]+';base64,'+X[f]; if(h && mt[f] && await kdSha(u) === h) ovde.set(h, u); }
+      }catch(e){ if(String(e && e.message)==='MREZA') throw e; logError('vraćanje slika', String(e && e.message || e)); }
+    }
+    sl.forEach(it=>{ const u = ovde.get(H(it.slikaF.f)); if(u) it.slika = u; else fali++; });
+    b.items.forEach(it=>{ delete it.slikaF; }); delete b.backupIntervalDays;   /* rok ostaje kakav je sada */ delete b.paketi;
     const pre = items; items = b.items;
     if(!persistItems()){ items = pre; throw new Error('MESTO'); }   /* stari zapis je ostao u telefonu */
-    applyBackup(b);
+    applyBackup(b); if(Object.keys(P).length) kdSet('Pak', JSON.stringify(Object.assign(kdPak(), P)));
     if(fali) showNote('Podaci su vraćeni, ali '+kdRec(fali, 'slika nije mogla', 'slike nisu mogle', 'slika nije moglo')+' da se vrati.', {warn:true}); else showNote('Kopija je vraćena.');
   }catch(e){ const m = String(e && e.message || e); logError('vraćanje', m); showNote(m==='MREZA' ? 'Internet je prekinut. Ništa nije promenjeno.' : m==='MESTO' ? 'Na telefonu nema mesta za ovu kopiju. Ništa nije promenjeno.' : 'Vraćanje nije uspelo.', {warn:true}); }
   finally{ _kdStop = false; }
@@ -1871,7 +1893,7 @@ function confirmDeleteItem(id, swapFromFn){
 
 /* ---------- ADD / EDIT FORM (draft-based, da ne izgubi unos pri osvezavanju zbog fotografije) ---------- */
 const KNOWN_TYPES = ['Lek na recept','Lek bez recepta','Suplement','Vitamin','Krema','Probiotik','Protein'];
-const APP_VERSION = 71; /* svaka objava: +1, isti broj u linku ?v=N i u keš imenu sw.js */
+const APP_VERSION = 72; /* svaka objava: +1, isti broj u linku ?v=N i u keš imenu sw.js */
 /* MODUL ai-dnevnik v1 — izvor: Arhiva v174 (Podešavanja → AI obrada: trošak i poslednje obrade, probano 20.10.2026.)
 Upotreba (uz modul gemini v2):
   const log = [], t0 = Date.now();
