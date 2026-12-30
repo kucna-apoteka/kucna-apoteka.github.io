@@ -288,6 +288,12 @@
   .note-bar.warn .note-tx{ font-size:17px; -webkit-line-clamp:3; }
   /* ---- v49: iskačući prozori gore, ispod zamrznutog zaglavlja (--pop-top meri updatePopTop) ---- */
   .modal-backdrop .modal:not(.full):not(.form-full){ top:var(--pop-top); transform:translateX(-50%); max-height:calc(100% - var(--pop-top) - 16px); padding-bottom:22px; }
+  /* v69: prozor na sredini ekrana (pravilo 30.12.) */
+  #uputstvoBackdrop .modal:not(.full):not(.form-full){ top:50%; transform:translate(-50%,-50%); max-height:calc(100% - 32px); }
+  .uput-korak{ font-size:15px; line-height:1.5; color:var(--text); margin:0 0 12px; }
+  .uput-link{ text-align:center; text-decoration:none; box-sizing:border-box; }
+  #uputstvoBackdrop .detail-action-btn{ margin-bottom:22px; border:none; }
+  .uput-pazi{ color:var(--coral); font-weight:700; font-size:14.5px; line-height:1.4; margin:0 0 16px; }
   .home-sheet-bg{ align-items:flex-start; padding-top:var(--pop-top); box-sizing:border-box; }
   .home-sheet-bg .home-sheet{ width:calc(100% - 24px); border-radius:22px; border:1px solid color-mix(in srgb, var(--frame-acc, var(--line)) 60%, transparent); max-height:calc(100% - 16px); overflow-y:auto; padding-bottom:18px; }
 
@@ -1609,18 +1615,7 @@ function renderDetail(){
     (it.prosireno ? '<button class="cancel-btn detail-action-btn" onclick="openExpandedInfo(\''+it.id+'\')">📋 Više detalja</button>' : '')+
     '<div class="detail-field"><div class="detail-field-label">ROK TRAJANJA</div><div class="detail-field-value" style="color:'+rokColor+'; font-weight:600;">'+(it.rok ? dmyFromISO(it.rok)+(s.key==='soon'||s.key==='expired' ? ' — '+s.label : '') : '⚠ Rok trajanja nije unet')+'</div></div>'+
     '<div class="detail-field">'+
-    '<div class="detail-field-label">INFORMACIJE SA INTERNETA</div>'+
-    (internetSearchLoadingId===it.id ?
-      '<div class="ai-analyzing"><span class="ai-spinner"></span> Pretražujem internet...</div>' :
-      (it.internetInfo ?
-        ('<div class="detail-field-value">'+escapeHtml(it.internetInfo.tekst)+'</div>'+
-         (it.internetInfo.izvorUrl ? '<div style="margin-top:7px;font-size:12px;"><a href="'+escapeHtml(it.internetInfo.izvorUrl)+'" target="_blank" rel="noopener" style="color:var(--green-deep); font-weight:600;">Izvor'+(it.internetInfo.izvorNaziv?(': '+escapeHtml(it.internetInfo.izvorNaziv)):'')+' ↗</a></div>' : '')+
-         '<div class="field-hint" style="margin-top:8px;">Preuzeto sa interneta — ne zamenjuje savet farmaceuta ili lekara.</div>'+
-         '<button class="cancel-btn detail-action-btn" style="margin-top:10px;" onclick="fetchInternetInfo(\''+it.id+'\')">Pretraži ponovo</button>')
-        :
-        ('<button class="save-btn detail-action-btn" onclick="fetchInternetInfo(\''+it.id+'\')">🔍 Pretraži uputstvo na internetu</button>')
-      )
-    )+
+    '<div class="detail-field-label">UPUTSTVO SA INTERNETA</div>'+uputstvoSekcijaHtml(it)+
     '</div>'+
     '<button class="save-btn detail-action-btn" onclick="quickAddToShoppingList(\''+it.id+'\')">🛒 Dodaj na spisak za kupovinu</button>'+
     '<div class="detail-actions">'+
@@ -1657,7 +1652,7 @@ function openExpandedInfo(id){
     '</div>'+
     '<div class="detail-body">'+
     '<div class="detail-field-value" style="line-height:1.65;">'+escapeChatText(it.prosireno)+'</div>'+
-    '<div class="field-hint" style="margin-top:10px;">Preuzeto sa skeniranog uputstva — ne zamenjuje savet farmaceuta ili lekara.</div>'+
+    '<div class="field-hint" style="margin-top:10px;">Preuzeto iz uputstva za lek — ne zamenjuje savet farmaceuta ili lekara.</div>'+
     '</div></div>';
   document.body.appendChild(b);
   expandedInfoCloseFn = ()=>{ const bb=document.getElementById('expandedInfoBackdrop'); if(bb) bb.remove(); expandedInfoCloseFn=null; };
@@ -1682,7 +1677,7 @@ function confirmDeleteItem(id, swapFromFn){
 
 /* ---------- ADD / EDIT FORM (draft-based, da ne izgubi unos pri osvezavanju zbog fotografije) ---------- */
 const KNOWN_TYPES = ['Lek na recept','Lek bez recepta','Suplement','Vitamin','Krema','Probiotik','Protein'];
-const APP_VERSION = 68; /* svaka objava: +1, isti broj u linku ?v=N i u keš imenu sw.js */
+const APP_VERSION = 69; /* svaka objava: +1, isti broj u linku ?v=N i u keš imenu sw.js */
 /* MODUL ai-dnevnik v1 — izvor: Arhiva v174 (Podešavanja → AI obrada: trošak i poslednje obrade, probano 20.10.2026.)
 Upotreba (uz modul gemini v2):
   const log = [], t0 = Date.now();
@@ -1794,7 +1789,6 @@ async function aiJob(name, fn){
   }
 }
 
-let internetSearchLoadingId = null;
 let formDraft = null;
 let formEditId = null;
 let formAnalyzing = false;
@@ -2125,7 +2119,13 @@ function aiFormatStatusHtml(){
   if(st.mode!=='format' && st.reasons && st.reasons.length) txt += ' razlog: '+st.reasons.join(' | ');
   return '<div class="field-hint" id="aiFormatHint" style="margin-top:14px;">'+escapeHtml(txt)+'</div>';
 }
-/* MODUL gemini v6 — v6 (Prevodilac v102): opts.hedgeSame — rano dupliranje istim modelom.
+/* MODUL gemini v10 — v10 (Apoteka v69, 30.12.2026.): odgovor zadržava urlContextMetadata (status čitanja adrese, alat url_context). v9 (Troškovi v83 / Spisak v30, 28.12.2026.): opts.key — provera novog ključa pre upisa. v8 (Spisak v25, 26.12.2026.): opts.retrySame — na grešku (408/5xx/bez odgovora) PRVO opet isti model, odmah, i dok drugi
+   pokušaj još traje; rezervni tek posle druge greške (429 → odmah rezervni). Uz hedgeSame i hedgeMs: spor početak → isti zahtev još jednom.
+   Najviše 5 pokušaja. Izmereno: 3.8 Flash kao rani rezervni nije stigao prvi nijednom od 5, a jednom je držao zahtev 39 s posle 503 na
+   Flash-Lite. Ne slati kad glavni model razmišlja. Bez opts.retrySame sve kao v7.
+   v7 (Zakazivanje v116, 17.12.2026.): opts.hedgeMs zadat IZRIČITO važi i kad glavni model razmišlja (korisnik bira
+   koliko sekundi čeka pre drugog modela). Bez opts.hedgeMs sve kao v6.
+   v6 (Prevodilac v102): opts.hedgeSame — rano dupliranje istim modelom.
    v5 (Apoteka v58): poruka o grešci sadrži tačan tekst Google-a.
    v4 (Apoteka v57): odgovor zadržava groundingMetadata (izvori pretrage google_search).
    v3 — izvor: Arhiva v173–174 (brzina AI, probano na telefonu 20.10.2026.); v3: Troškovi v40 (20.10.2026.)
@@ -2140,7 +2140,7 @@ Isti poziv kao v1: geminiFetch([glavni, rezervni], body, timeoutMs[, think[, log
 - 429 → odmah rezervni (isti model se više ne pokušava); 408/5xx/bez odgovora → odmah rezervni, pa glavni (~1 s), pa
   rezervni (~2 s) — najviše 4 pokušaja. Ostale greške (400, 401, 404) se vraćaju odmah.
 - timeoutMs = najduže čekanje bez ijednog dela (pre prvog i između delova).
-- opts (neobavezno, v6): {hedgeMs, hedgeSame}. hedgeSame: posle hedgeMs bez prvog dela šalje se ISTI zahtev istom (glavnom)
+- opts (neobavezno, v6): {hedgeMs, hedgeSame, retrySame (v8)}. hedgeSame: posle hedgeMs bez prvog dela šalje se ISTI zahtev istom (glavnom)
   modelu još jednom, važi prvi gotov; rezervni model ostaje samo za grešku/tajm-aut. Bez opts sve kao v5.
 - think (neobavezno): {'gemini-3.8-flash':'low'} → generationConfig.thinkingConfig.thinkingLevel za taj model.
   3.5 Flash-Lite: ne slati (podrazumevano minimal); 3.8 Flash: 'low' (minimal → 400).
@@ -2174,7 +2174,7 @@ function geminiCollect(txt){
   if(!frames.length) return null;
   const er = frames.find(f=>f.error);
   if(er) return {error:er.error};
-  let text = '', finish = '', usage = null, pf = null, cand = false, gm = null;
+  let text = '', finish = '', usage = null, pf = null, cand = false, gm = null, um = null;
   frames.forEach(f=>{
     if(f.promptFeedback) pf = f.promptFeedback;
     if(f.usageMetadata) usage = f.usageMetadata;
@@ -2183,10 +2183,12 @@ function geminiCollect(txt){
     cand = true;
     if(c.finishReason) finish = c.finishReason;
     if(c.groundingMetadata) gm = c.groundingMetadata;   /* v4 */
+    if(c.urlContextMetadata) um = c.urlContextMetadata;   /* v10 */
     ((c.content || {}).parts || []).forEach(p=>{ if(typeof p.text === 'string' && !p.thought) text += p.text; });
   });
   const data = {candidates:cand ? [{content:{role:'model', parts:[{text}]}, finishReason:finish}] : [], usageMetadata:usage || {}};
   if(gm && data.candidates[0]) data.candidates[0].groundingMetadata = gm;
+  if(um && data.candidates[0]) data.candidates[0].urlContextMetadata = um;
   if(pf) data.promptFeedback = pf;
   return {data};
 }
@@ -2228,8 +2230,9 @@ async function geminiAttempt(model, bodyStr, key, ctl, idleMs, onFirst){
 }
 function geminiFetch(models, body, timeoutMs, think, log, opts){
   opts = opts || {};
-  const key = getApiKey();
-  const queue = [[models[0],0],[models[1],0],[models[0],1000],[models[1],2000]].filter(x=>x[0]);
+  const key = opts.key || getApiKey();   /* v9: provera ključa pre upisa */
+  const queue = (opts.retrySame ? [[models[0],0],[models[0],0],[models[1],0],[models[0],1000]]
+    : [[models[0],0],[models[1],0],[models[0],1000],[models[1],2000]]).filter(x=>x[0]);
   const cache = {};
   const bodyFor = m=>{
     if(cache[m]) return cache[m];
@@ -2237,9 +2240,9 @@ function geminiFetch(models, body, timeoutMs, think, log, opts){
     if(think && think[m]) b = Object.assign({}, body, {generationConfig:Object.assign({}, body.generationConfig || {}, {thinkingConfig:{thinkingLevel:think[m]}})});
     return (cache[m] = JSON.stringify(b));
   };
-  const hedgeMs = (models[1] || opts.hedgeSame) && !(think && think[models[0]]) ? (opts.hedgeMs || GEMINI_HEDGE_MS) + Math.round(bodyFor(models[0]).length / 1048576 * GEMINI_HEDGE_PER_MB) : 0;
+  const hedgeMs = (models[1] || opts.hedgeSame) && (opts.hedgeMs || !(think && think[models[0]])) ? (opts.hedgeMs || GEMINI_HEDGE_MS) + Math.round(bodyFor(models[0]).length / 1048576 * GEMINI_HEDGE_PER_MB) : 0;
   return new Promise((resolve, reject)=>{
-    let next = 0, pending = 0, tries = 0, done = false, lastErr = null, hardErr = null, netMsg = '', pauseTm = null, hedgeTm = null;
+    let next = 0, pending = 0, tries = 0, done = false, hedged = false, lastErr = null, hardErr = null, netMsg = '', pauseTm = null, hedgeTm = null;
     const live = new Map(), dead = new Set();   /* ctl → {m, t0, first} */
     const finish = fn=>{ if(done) return; done = true; clearTimeout(pauseTm); clearTimeout(hedgeTm); live.forEach((v, c)=>c.abort()); live.clear(); fn(); };
     const pick = ()=>{ while(next < queue.length && dead.has(queue[next][0])) next++; return next < queue.length ? queue[next++] : null; };
@@ -2265,11 +2268,13 @@ function geminiFetch(models, body, timeoutMs, think, log, opts){
     async function run(m){
       const idx = tries++, ctl = new AbortController(), me = {m, t0:Date.now(), first:false};
       live.set(ctl, me);
-      if(idx === 0 && hedgeMs) hedgeTm = setTimeout(()=>{ hedgeTm = null; if(done || next !== 1) return; if(opts.hedgeSame){ pending++; run(models[0]); } else start(false); }, hedgeMs);
-      const r = await geminiAttempt(m, bodyFor(m), key, ctl, timeoutMs, ()=>{ me.first = true; if(idx === 0 && hedgeTm){ clearTimeout(hedgeTm); hedgeTm = null; } });
+      /* v8: uz retrySame i ponovljeni pokušaj sme jednom da se duplira (npr. 503 odmah, pa spor drugi) */
+      const hedger = hedgeMs && (idx === 0 || (opts.retrySame && !hedged && m === models[0] && pending === 1));
+      if(hedger) hedgeTm = setTimeout(()=>{ hedgeTm = null; if(done || (next !== 1 && !opts.retrySame)) return; hedged = true; if(opts.hedgeSame){ pending++; run(models[0]); } else start(false); }, hedgeMs);
+      const r = await geminiAttempt(m, bodyFor(m), key, ctl, timeoutMs, ()=>{ me.first = true; if(hedger && hedgeTm){ clearTimeout(hedgeTm); hedgeTm = null; } });
       live.delete(ctl); pending--;
       if(done || r.st === 'X') return;
-      if(idx === 0 && hedgeTm){ clearTimeout(hedgeTm); hedgeTm = null; }
+      if(hedger && hedgeTm){ clearTimeout(hedgeTm); hedgeTm = null; }
       if(r.st === 'N'){ netMsg = r.msg || ''; if(!pending) end(); return; }
       if(log) log.push({st:r.st, ms:Date.now() - me.t0, m});
       if(r.st === 200){
@@ -2282,7 +2287,8 @@ function geminiFetch(models, body, timeoutMs, think, log, opts){
       if(r.st === 'T' || GEMINI_RETRY_STATUS.indexOf(r.st) >= 0){
         if(r.st === 429) dead.add(m);
         lastErr = r;
-        if(!pending && (hardErr || !start(true))) end();
+        const go = !hardErr && (opts.retrySame || !pending) && start(true);
+        if(!go && !pending) end();
         return;
       }
       hardErr = hardErr || r;
@@ -2291,7 +2297,9 @@ function geminiFetch(models, body, timeoutMs, think, log, opts){
     start(false);
   });
 }
-async function geminiStructuredRequest(sys, parts, schema, maxOutputTokens, timeoutMs, jobName){
+/* opt (v69): {tools, hedgeMs}; opt.meta dobija urlContextMetadata. Šema + url_context zajedno: aistudio.google.com/docs/structured-output (Gemini 3) */
+async function geminiStructuredRequest(sys, parts, schema, maxOutputTokens, timeoutMs, jobName, opt){
+  opt = opt || {};
   const attempts = [
     { mode:'format', gc:{ responseFormat:{ text:{ mimeType:'APPLICATION_JSON', schema: schema } }, maxOutputTokens: maxOutputTokens } },
     { mode:'jsonSchema', gc:{ responseMimeType:'application/json', responseJsonSchema: schema, maxOutputTokens: maxOutputTokens } },
@@ -2301,11 +2309,11 @@ async function geminiStructuredRequest(sys, parts, schema, maxOutputTokens, time
   const data = await aiJob(jobName || 'AI unos', async (log)=>{
     let resp, usedMode = '';
     for(let i=0; i<attempts.length; i++){
-      resp = await geminiFetch(aiModels(), {
+      resp = await geminiFetch(aiModels(), Object.assign({
         systemInstruction: { parts: [{ text: sys }] },
         contents: [{ role:'user', parts: parts }],
         generationConfig: attempts[i].gc
-      }, timeoutMs, AIDN_THINK, log);
+      }, opt.tools ? { tools: opt.tools } : {}), timeoutMs, AIDN_THINK, log, opt.hedgeMs ? { hedgeMs: opt.hedgeMs } : undefined);
       if(resp.ok){ usedMode = attempts[i].mode; break; }
       const errBody = await resp.text().catch(()=> '');
       if(resp.status===400 && !/API key/i.test(errBody) && i < attempts.length-1){
@@ -2319,6 +2327,7 @@ async function geminiStructuredRequest(sys, parts, schema, maxOutputTokens, time
   });
   const candidate = data.candidates && data.candidates[0];
   if(!candidate) throw new Error('Gemini nije vratio rezultat.');
+  opt.meta = candidate.urlContextMetadata || null;
   const raw = (candidate.content && candidate.content.parts && candidate.content.parts[0] && candidate.content.parts[0].text) || '';
   let result;
   try{ result = JSON.parse(raw); }catch(e){ throw new Error('Ne mogu da protumačim AI odgovor.'); }
@@ -2917,6 +2926,15 @@ async function triggerAILeafletRead(dataUrls){
   renderItemForm();
 }
 
+/* Opis polja iz uputstva — isti za papirić/PDF (callGeminiForLeaflet) i za uputstvo sa interneta (citajUputstvo) */
+function LEAFLET_POLJA(){
+  return '"doziranje": POTPUNO praktično uputstvo za upotrebu u 1-2 kratke rečenice - koliko, kada, kako, i OBAVEZNO uključi način pripreme ako proizvod to zahteva (npr. "rastvoriti u čaši vode") i starosno ograničenje ako je navedeno (npr. "za odrasle i decu preko 12 godina") - ovo NIJE višak, to je suština kako se proizvod koristi, na srpskom jeziku, ili prazan string ako se ne može naći, '+
+    '"napomena": NAJVAŽNIJA 1-3 upozorenja/kontraindikacije - samo ono što je zaista bitno za bezbednu upotrebu kod kuće (npr. "ne davati deci ispod 12 god., ne uzimati sa alkoholom"), NIKAD ne prepisuj celu listu nuspojava ili pravni tekst, kratko i jasno, ili prazan string, '+
+    '"kategorija": KRATKA klasifikacija u 2-4 reči na srpskom (npr. "antibiotici", "vitamini", "protiv bolova") - ne detaljan opis, samo kratka oznaka vrste/namene, ili prazan string ako se ne može naći. VAZNO za kategoriju: korisnik vec ima ove kategorije u apoteci: ['+knownCategories().join(', ')+'] — ako neka od njih smisleno odgovara, iskoristi TACNO tu istu formulaciju umesto slicne ali drugacije fraze; tek ako nijedna ne odgovara, napravi novu, ';
+}
+const LEAFLET_KRAJ = '"prosireno": detaljniji sažetak u nekoliko kratkih rečenica ili kratkih stavki, sastavljen iz SVIH priloženih slika zajedno - OBAVEZNO navedi SVE indikacije/situacije za koje se proizvod koristi (izvuci ih iz dela "Indikacije"/"čemu je namenjen", ne izostavljaj nijednu pomenutu situaciju, npr. "zubobolja, menstrualni bolovi, bolovi u mišićima i zglobovima" umesto samo "protiv bolova"), zatim način upotrebe, glavne mere opreza/kontraindikacije, i čuvanje leka ako je pomenuto; i dalje bez pravnog žargona i bez prepisivanja celih pasusa, na srpskom jeziku, ili prazan string ako nema dovoljno čitljivog teksta}. '+
+    'VAŽNO: polja "napomena" i "kategorija" neka budu kratka (ne prepisuj pasuse teksta); polje "doziranje" neka bude sažeto ALI kompletno - uključi način pripreme i starosno ograničenje ako postoje, to je praktično bitno; polje "prosireno" sme da bude najopširnije jer tamo idu sve indikacije detaljno. Ne izmišljaj ništa što nije napisano u dokumentu(ima). Prevedi na srpski ako je tekst na drugom jeziku.';
+
 async function callGeminiForLeaflet(dataUrls){
   const apiKey = getApiKey();
   const parts = dataUrls.map(dataUrl=>{
@@ -2928,12 +2946,9 @@ async function callGeminiForLeaflet(dataUrls){
   const sys = 'Ovo je '+(dataUrls.length>1?('ukupno '+dataUrls.length+' fotografija/dokumenata koje zajedno čine'):'fotografija ili dokument koji predstavlja')+' uputstvo za upotrebu leka/suplementa (papirić iz kutije, ili dokument preuzet sa interneta) - moguće su različite strane istog uputstva. Sagledaj SVE priložene slike ZAJEDNO kao jednu celinu pre nego što odgovoriš. Ova uputstva su obično dugačka i puna pravnog/medicinskog teksta - tvoj zadatak je da iz svega toga izvučeš SUŠTINU, kratko i jasno, kao da to čita običan čovek kod kuće, ne kompletan pravni tekst. Vrati ISKLJUČIVO JSON objekat, bez markdown, bez ostalog teksta, u formatu: '+
     '{"naziv": tačan naziv proizvoda kako je napisan u dokumentu (zadrži original, ne prevodi brend, uključi jačinu/dozu ako je navedena uz naziv), ili prazan string ako nije jasno navedeno, '+
     '"tip": najbolja procena jedne od ["Lek na recept","Lek bez recepta","Suplement","Vitamin","Krema","Probiotik","Protein"] na osnovu dokumenta, ili prazan string ako nije jasno, '+
-    '"doziranje": POTPUNO praktično uputstvo za upotrebu u 1-2 kratke rečenice - koliko, kada, kako, i OBAVEZNO uključi način pripreme ako proizvod to zahteva (npr. "rastvoriti u čaši vode") i starosno ograničenje ako je navedeno (npr. "za odrasle i decu preko 12 godina") - ovo NIJE višak, to je suština kako se proizvod koristi, na srpskom jeziku, ili prazan string ako se ne može naći, '+
-    '"napomena": NAJVAŽNIJA 1-3 upozorenja/kontraindikacije - samo ono što je zaista bitno za bezbednu upotrebu kod kuće (npr. "ne davati deci ispod 12 god., ne uzimati sa alkoholom"), NIKAD ne prepisuj celu listu nuspojava ili pravni tekst, kratko i jasno, ili prazan string, '+
-    '"kategorija": KRATKA klasifikacija u 2-4 reči na srpskom (npr. "antibiotici", "vitamini", "protiv bolova") - ne detaljan opis, samo kratka oznaka vrste/namene, ili prazan string ako se ne može naći. VAZNO za kategoriju: korisnik vec ima ove kategorije u apoteci: ['+knownCategories().join(', ')+'] — ako neka od njih smisleno odgovara, iskoristi TACNO tu istu formulaciju umesto slicne ali drugacije fraze; tek ako nijedna ne odgovara, napravi novu, '+
+    LEAFLET_POLJA()+
     '"rok": mesec i godina isteka roka trajanja u formatu GGGG-MM (SAMO mesec/godina, bez dana - lekovi obicno imaju odstampan samo MM/GGGG) SAMO ako je eksplicitno napisan, inače null, '+
-    '"prosireno": detaljniji sažetak u nekoliko kratkih rečenica ili kratkih stavki, sastavljen iz SVIH priloženih slika zajedno - OBAVEZNO navedi SVE indikacije/situacije za koje se proizvod koristi (izvuci ih iz dela "Indikacije"/"čemu je namenjen", ne izostavljaj nijednu pomenutu situaciju, npr. "zubobolja, menstrualni bolovi, bolovi u mišićima i zglobovima" umesto samo "protiv bolova"), zatim način upotrebe, glavne mere opreza/kontraindikacije, i čuvanje leka ako je pomenuto; i dalje bez pravnog žargona i bez prepisivanja celih pasusa, na srpskom jeziku, ili prazan string ako nema dovoljno čitljivog teksta}. '+
-    'VAŽNO: polja "napomena" i "kategorija" neka budu kratka (ne prepisuj pasuse teksta); polje "doziranje" neka bude sažeto ALI kompletno - uključi način pripreme i starosno ograničenje ako postoje, to je praktično bitno; polje "prosireno" sme da bude najopširnije jer tamo idu sve indikacije detaljno. Ne izmišljaj ništa što nije napisano u dokumentu(ima). Prevedi na srpski ako je tekst na drugom jeziku.';
+    LEAFLET_KRAJ;
 
   const result = await geminiStructuredRequest(sys, parts, { type:'object', properties:{naziv:{ type:'string' },tip:{ type:'string' },doziranje:{ type:'string' },kategorija:{ type:'string' },napomena:{ type:'string' },prosireno:{ type:'string' },rok:{ type:'string', description:'GGGG-MM, izostavi ako rok nije pomenut/čitljiv' }}, required:['naziv','tip','doziranje','kategorija','napomena','prosireno'] }, 1500, 35000, 'Uputstvo za upotrebu');
   return {
@@ -2947,61 +2962,142 @@ async function callGeminiForLeaflet(dataUrls){
   };
 }
 
-/* ---------- PRETRAGA INTERNETA SA IZVOROM (Google Search grounding) ---------- */
-async function fetchInternetInfo(id){
-  const it = getItem(id);
-  if(!it) return;
-  const apiKey = getApiKey();
-  if(!apiKey){
-    showBanner('Nije unet Gemini API ključ. Idi u Podešavanja (⚙) → AI obrada i unesi ga.');
-    return;
+/* ---------- UPUTSTVO SA INTERNETA (v69; zamenio google_search, koji sa besplatnim ključem ne radi) ----------
+   Čovek nađe uputstvo u Google pretrazi (samo ALIMS), kopira adresu, a Gemini ga pročita alatom url_context (besplatan nivo).
+   Pravila: samo iz dokumenta; status SUCCESS nije dovoljan (proba 30.12.: SUCCESS bez podataka) → bez naziva iz dokumenta ništa;
+   ime Zoranovog leka se modelu NE šalje, da potvrda ne bude prepisivanje; upis tek posle potvrde i samo u prazna polja. */
+let uputstvoCloseFn = null, uputstvoPotvrdaFn = null, uputstvoId = null, uputstvoRez = null, uputstvoRed = 0;
+const UPUTSTVO_POLJA = [['kategorija','Za šta se koristi'],['doziranje','Način upotrebe'],['napomena','Upozorenje'],['prosireno','Više detalja']];
+function uputstvoPretragaUrl(naziv){ return 'https://www.google.com/search?q='+encodeURIComponent('site:alims.gov.rs/doc_file/lekovi/pil '+String(naziv||'').trim()); }
+/* tekst iz ostave → {url} ili {greska}. Prima i Google-ovu posrednu adresu (google.com/url?q=… ili ?url=…). */
+function uputstvoAdresa(txt){
+  const nema = {greska:'Nije kopirana adresa uputstva. U pretrazi drži prst na rezultatu, pa izaberi „Kopiraj adresu linka“.'};
+  const m = /https?:\/\/\S+/i.exec(String(txt||''));
+  if(!m) return nema;
+  let u; try{ u = new URL(m[0]); }catch(e){ return nema; }
+  if(/(^|\.)google\.[a-z.]+$/i.test(u.hostname) && u.pathname === '/url'){
+    try{ u = new URL(u.searchParams.get('q') || u.searchParams.get('url') || ''); }catch(e){ return nema; }
   }
-  internetSearchLoadingId = id;
-  renderDetail();
-  try{
-    const result = await callGeminiWebSearch(it.naziv, it.tip);
-    it.internetInfo = result;
-    persistItems();
-  } catch(err){
-    /* v58: zvanični cenovnik (ai.google.dev/gemini-api/docs/pricing, 27.10.2026): pretraga na internetu (Grounding with Google
-       Search) NIJE dostupna na besplatnom nivou — zato uz 429 ide i ta napomena (Zoran 27.10.: dugme ostaje). */
-    let msg = err && err.message ? err.message : 'Greška pri pretrazi interneta.';
-    if(/\(429/.test(msg)) msg = 'Sa besplatnim Gemini ključem Google ne dozvoljava pretragu na internetu (samo uz plaćeni nalog). ' + msg;   /* napomena prva: obaveštenje prikazuje 3 reda */
-    showBanner(msg);
-  }
-  internetSearchLoadingId = null;
-  renderDetail();
+  if(!/^(www\.)?alims\.gov\.rs$/i.test(u.hostname)) return {greska:'Ta adresa nije sa sajta ALIMS-a. Izaberi rezultat na kome piše alims.gov.rs.'};
+  if(/^\/doc_file\/lekovi\/smpc\//i.test(u.pathname)) return {greska:'To je sažetak za lekare. Izaberi rezultat „Uputstvo za lek“.'};
+  if(!/^\/doc_file\/lekovi\/pil\/.+\.pdf$/i.test(u.pathname)) return {greska:'To nije uputstvo za lek. Izaberi rezultat „Uputstvo za lek“.'};
+  return {url:'https://www.alims.gov.rs'+u.pathname};
 }
-
-async function callGeminiWebSearch(naziv, tip){
-  const apiKey = getApiKey();
-  const sys = 'Pretraži internet i saznaj pouzdane informacije o proizvodu "'+naziv+'"'+(tip?(' ('+tip+')'):'')+
-    '. Odgovori na srpskom jeziku, kratko i jasno (najviše 5 rečenica): za šta se koristi, uobičajeno doziranje, i najvažnija upozorenja/kontraindikacije. '+
-    'Ako ne možeš pouzdano da identifikuješ tačno ovaj proizvod na internetu, jasno to reci umesto da izmišljaš podatke.';
-
-  const data = await aiJob('Pretraga: '+String(naziv).slice(0,40), async (log)=>{
-    const resp = await geminiFetch(aiModels(), {
-      contents: [{ role:'user', parts: [{ text: sys }] }],
-      tools: [{ google_search: {} }],
-      generationConfig: { maxOutputTokens: 1200 }
-    }, 25000, AIDN_THINK, log);
-    if(!resp.ok){
-      const errBody = await resp.text().catch(()=> '');
-      throw geminiHttpError(resp.status, errBody);
-    }
-    return { resp: resp, data: await resp.json() };
-  });
-  const candidate = data.candidates && data.candidates[0];
-  if(!candidate) throw new Error('Gemini nije vratio rezultat.');
-  const text = (candidate.content && candidate.content.parts && candidate.content.parts.map(p=>p.text||'').join(' ').trim()) || '';
-  if(!text) throw new Error('AI nije vratio odgovor.');
-  let izvorUrl = '', izvorNaziv = '';
-  const gm = candidate.groundingMetadata;
-  if(gm && gm.groundingChunks && gm.groundingChunks.length){
-    const web = gm.groundingChunks[0].web;
-    if(web){ izvorUrl = web.uri||''; izvorNaziv = web.title||''; }
+function uputstvoProzor(html){
+  let b = document.getElementById('uputstvoBackdrop');
+  if(!b){ b = document.createElement('div'); b.className='modal-backdrop'; b.id='uputstvoBackdrop'; document.body.appendChild(b); }
+  b.innerHTML = '<div class="modal">'+html+'</div>';
+}
+function openUputstvo(id){
+  const it = getItem(id);
+  if(!it || uputstvoCloseFn) return;
+  if(!getApiKey()){ showBanner('Nije unet Gemini API ključ. Idi u Podešavanja (⚙) → AI obrada i unesi ga.'); return; }
+  uputstvoId = id;
+  renderUputstvoKoraci();
+  uputstvoCloseFn = ()=>{ uputstvoRed++; const b=document.getElementById('uputstvoBackdrop'); if(b) b.remove(); uputstvoCloseFn=null; uputstvoRez=null; };
+  pushOverlay(uputstvoCloseFn);
+}
+function closeUputstvo(){ if(uputstvoCloseFn) closeOverlay(uputstvoCloseFn); }
+function renderUputstvoKoraci(rucno){
+  const it = getItem(uputstvoId); if(!it) return;
+  uputstvoProzor('<h2 class="serif">Uputstvo sa interneta</h2>'+
+    '<p class="uput-korak"><b>1.</b> Otvori pretragu. Na pravom uputstvu drži prst, pa izaberi „Kopiraj adresu linka“.</p>'+
+    '<a class="save-btn detail-action-btn uput-link" id="uputstvoTrazi" target="_blank" rel="noopener" href="'+escapeHtml(uputstvoPretragaUrl(it.naziv))+'">🔍 Otvori pretragu</a>'+
+    '<p class="uput-korak"><b>2.</b> Vrati se ovde i dodirni:</p>'+
+    '<button class="save-btn detail-action-btn" id="uputstvoNalepi" onclick="uputstvoNalepi()">📋 Nalepi link</button>'+
+    (rucno ? '<div class="field"><label>Drži prst u polju, pa „Nalepi“</label><textarea id="uputstvoRucno" class="one-line" rows="1" data-own-enter autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" oninput="uputstvoRucniUnos(this)"></textarea></div>' : '')+
+    '<div class="modal-actions"><button class="cancel-btn" onclick="closeUputstvo()">Otkaži</button></div>');
+}
+function uputstvoRucniUnos(el){ const a = uputstvoAdresa(el.value); if(a.url) citajUputstvo(a.url); }
+async function uputstvoNalepi(){
+  const red = uputstvoRed; let txt;
+  try{ txt = await navigator.clipboard.readText(); }
+  catch(e){   /* odbijena dozvola ili nema podrške → ručno lepljenje */
+    if(red !== uputstvoRed || !uputstvoCloseFn) return;
+    renderUputstvoKoraci(true); showBanner('Chrome nije dao kopiranu adresu. Nalepi je u polje.'); return;
   }
-  return { tekst: text, izvorUrl, izvorNaziv, datum: todayISO() };
+  if(red !== uputstvoRed || !uputstvoCloseFn) return;
+  const a = uputstvoAdresa(txt);
+  if(a.greska){ showBanner(a.greska); return; }
+  citajUputstvo(a.url);
+}
+async function citajUputstvo(url){
+  const red = ++uputstvoRed;   /* zatvoren prozor ili novo čitanje → stari odgovor se odbacuje */
+  uputstvoProzor('<h2 class="serif">Uputstvo sa interneta</h2><div class="ai-analyzing" style="font-size:15px;"><span class="ai-spinner"></span> Čitam uputstvo…</div>'+
+    '<div class="modal-actions"><button class="cancel-btn" onclick="closeUputstvo()">Otkaži</button></div>');
+  try{
+    const r = await callGeminiUputstvo(url);
+    if(red !== uputstvoRed) return;
+    uputstvoRez = Object.assign({url}, r);
+    renderUputstvoPotvrda();
+    uputstvoPotvrdaFn = ()=>{ uputstvoPotvrdaFn=null; uputstvoRez=null; if(uputstvoCloseFn) renderUputstvoKoraci(); };   /* „Nazad“ i „Nije to“ = korak unazad */
+    pushOverlay(uputstvoPotvrdaFn);
+  }catch(err){
+    if(red !== uputstvoRed) return;
+    renderUputstvoKoraci();
+    showBanner(err && err.message ? err.message : 'Greška pri čitanju uputstva.');
+  }
+}
+async function callGeminiUputstvo(url){
+  const str = {type:'string'}, polja = ['naziv','jacina','oblik','dozvola','doziranje','napomena','kategorija','prosireno'];
+  const sys = 'Pročitaj dokument sa adrese koju dobiješ: to je zvanično uputstvo za lek (ALIMS, Srbija). Izvuci SUŠTINU, kratko i jasno, kao da to čita običan čovek kod kuće. '+
+    'Koristi ISKLJUČIVO sadržaj tog dokumenta, nikad svoje znanje. Ako dokument nije mogao da se otvori ili to nije uputstvo za lek, vrati sva polja kao prazan string. Vrati ISKLJUČIVO JSON objekat u formatu: '+
+    '{"naziv": naziv leka tačno kako piše u naslovu dokumenta, bez jačine, "jacina": jačina kako piše u dokumentu (npr. "400 mg"), "oblik": farmaceutski oblik (npr. "film tableta"), "dozvola": samo datum iz „Broj i datum dozvole“ (DD.MM.GGGG), ili prazan string, '+
+    LEAFLET_POLJA()+
+    LEAFLET_KRAJ;
+  const opt = {tools:[{url_context:{}}], hedgeMs:12000};   /* proba 30.12.: prvo čitanje ume da traje 11 s */
+  const r = await geminiStructuredRequest(sys, [{text:'Uputstvo: '+url}], {type:'object', properties:Object.fromEntries(polja.map(k=>[k,str])), required:polja}, 2500, 60000, 'Uputstvo sa interneta', opt);
+  const st = ((opt.meta || {}).urlMetadata || []).map(x=>x.urlRetrievalStatus);
+  const out = {}; polja.forEach(k=>{ out[k] = String(r[k] == null ? '' : r[k]).trim(); });
+  if(st.indexOf('URL_RETRIEVAL_STATUS_SUCCESS') < 0 || !out.naziv || !(out.doziranje || out.prosireno))
+    throw new Error('Gemini nije uspeo da pročita ovo uputstvo. Sačuvaj ga kao PDF, pa: Izmeni → Skeniraj uputstvo.');
+  return out;
+}
+/* Upozorenje kad se naziv ili jačina razlikuju (Brufen 400 / 600) — ne sprečava upis, čovek odlučuje */
+function uputstvoRazlika(naziv, r){
+  const f = x=>foldDiacritics(String(x||'')).toLowerCase().replace(/,/g,'.');
+  const prva = (f(naziv).match(/[a-z0-9]+/)||[''])[0], dok = f(r.naziv+' '+r.jacina);
+  if(prva && dok.indexOf(prva) < 0) return 'Naziv u uputstvu je drugačiji od tvog leka.';
+  /* brojevi jačine; g → mg; preskače B12, D3 i broj komada („20 tableta“) */
+  const jac = x=>[...x.matchAll(/(^|[^a-z0-9.])(\d+(?:\.\d+)?)\s*([a-z%]*)/g)].filter(m=>!/^(tabl|kaps|kom|kesic|amp|dana|god|x$)/.test(m[3])).map(m=>Number(m[2])*(m[3]==='g'?1000:1));
+  const moje = jac(f(naziv)), nj = jac(dok);
+  if(moje.length && nj.length && !moje.some(x=>nj.indexOf(x) >= 0)) return 'Jačina u uputstvu je drugačija od tvog leka.';
+  return '';
+}
+function uputstvoPrazna(it, r){ return UPUTSTVO_POLJA.filter(p=>r[p[0]] && !String(it[p[0]]||'').trim()); }
+function renderUputstvoPotvrda(){
+  const it = getItem(uputstvoId), r = uputstvoRez; if(!it || !r) return;
+  const red = (l,v)=>'<div class="detail-field"><div class="detail-field-label">'+l+'</div><div class="detail-field-value">'+v+'</div></div>';
+  const pr = uputstvoPrazna(it, r), raz = uputstvoRazlika(it.naziv, r);
+  uputstvoProzor('<h2 class="serif">Da li je ovo tvoj lek?</h2>'+
+    red('TVOJ LEK', escapeHtml(displayNaziv(it.naziv)))+
+    red('U UPUTSTVU PIŠE', '<b>'+escapeHtml([r.naziv, r.jacina].filter(Boolean).join(', '))+'</b>'+(r.oblik ? '<br>'+escapeHtml(r.oblik) : '')+(r.dozvola ? '<br>Dozvola od '+escapeHtml(r.dozvola.replace(/\.$/,''))+'.' : ''))+
+    (raz ? '<div class="uput-pazi" id="uputstvoPazi">⚠️ '+raz+'</div>' : '')+
+    red('UPISAĆE SE', escapeHtml(pr.length ? pr.map(p=>p[1]).join(', ') : 'Samo link ka uputstvu'))+
+    '<div class="field-hint" style="margin:0 0 16px;">'+(pr.length ? 'Popunjavaju se samo prazna polja. Ono što si sam upisao ostaje.' : 'Sva polja su već popunjena i ostaju kakva jesu.')+'</div>'+
+    '<div class="modal-actions"><button class="cancel-btn" onclick="uputstvoNijeTo()">Nije to</button><button class="save-btn" id="uputstvoUpisi" onclick="uputstvoUpisi()">Upiši</button></div>');
+}
+function uputstvoNijeTo(){ if(uputstvoPotvrdaFn) closeOverlay(uputstvoPotvrdaFn); }
+function uputstvoUpisi(){
+  const it = getItem(uputstvoId), r = uputstvoRez; if(!it || !r) return;
+  const pre = Object.assign({}, it);
+  uputstvoPrazna(it, r).forEach(p=>{ it[p[0]] = r[p[0]]; });
+  it.uputstvoWeb = { url:r.url, naziv:[r.naziv, r.jacina].filter(Boolean).join(', '), datum:todayISO() };
+  delete it.internetInfo;
+  const ok = persistItems();
+  if(!ok){ Object.keys(it).forEach(k=>{ delete it[k]; }); Object.assign(it, pre); }   /* nije sačuvano → ni na ekranu */
+  if(uputstvoPotvrdaFn) closeOverlay(uputstvoPotvrdaFn);
+  closeUputstvo();
+  render(); renderDetail();
+  if(ok) showNote('Uputstvo je upisano');
+}
+function uputstvoSekcijaHtml(it){
+  const w = it.uputstvoWeb, i = it.internetInfo, dug = (k,t)=>'<button class="'+k+' detail-action-btn" onclick="openUputstvo(\''+it.id+'\')">🔍 '+t+'</button>';
+  const veza = (u,t)=>/^https?:\/\//i.test(u||'') ? '<a href="'+escapeHtml(u)+'" target="_blank" rel="noopener" style="color:var(--green-deep); font-weight:600;">'+escapeHtml(t)+' ↗</a>' : '';
+  if(w) return '<div class="detail-field-value">'+escapeHtml(w.naziv||'Uputstvo za lek')+'</div>'+
+    '<div class="field-hint" style="margin:6px 0 12px;">ALIMS, preuzeto '+(dmyFromISO(w.datum)||'')+' '+veza(w.url,'Otvori uputstvo')+'<br>Ne zamenjuje savet farmaceuta ili lekara.</div>'+dug('cancel-btn','Pretraži ponovo');
+  if(i && i.tekst) return '<div class="detail-field-value">'+escapeHtml(i.tekst)+'</div><div class="field-hint" style="margin:6px 0 12px;">'+veza(i.izvorUrl,'Izvor')+' Ne zamenjuje savet farmaceuta ili lekara.</div>'+dug('cancel-btn','Pretraži ponovo');
+  return dug('save-btn','Pretraži uputstvo na internetu');
 }
 
 /* ---------- TEME (čuvaju se u settings.theme, pa idu i u bekap) ---------- */
@@ -3163,9 +3259,6 @@ function openSettingsSub(key){
       '<div class="ai-set-lbl">Model</div><div id="aiModelList">'+aiModelOptionsHtml()+'</div>'+
       '<div class="field-hint">Izabrani model radi sve AI poslove, a drugi je rezervni. Flash-Lite: ako za 3 s ne počne da odgovara, istovremeno kreće i 3.8 Flash — važi onaj koji prvi završi. 3.8 Flash se čeka; Flash-Lite uskače samo ako 3.8 javi grešku ili ne odgovori.</div>'+
       aiDnevnikHtml();
-  } else if(key==='proba-alims'){
-    title='Proba: ALIMS uputstva';
-    body=probaAlimsHtml();
   } else return;
   setSettingsView(title, body);
   if(key==='expiry') wireDaysField('sThreshold', ()=>settings.expiryThresholdDays,
@@ -3317,7 +3410,8 @@ function openHelpScreen(){
   const sections = [
     { t:'Dodavanje leka', c:'Gore dugme "Dodaj": Slikaj pakovanje, Iz galerije ili Dokument — AI pročita naziv, dozu i rok. "Ukucaj ili izgovori" otvara polje: ukucaj ili izgovori (mikrofon na tastaturi) i dodirni Dodaj — AI će sam rasporediti podatke po poljima. Fotografiju možeš i da opsečeš pre slanja, ili da preskočiš opsecanje.' },
     { t:'Skeniranje uputstva', c:'U formi za dodavanje/izmenu, dugme "Skeniraj uputstvo za upotrebu" čita papirić iz kutije (ili PDF) — popunjava način upotrebe, napomene, rok i detaljnije informacije. Ne čuva se kao slika stavke, samo se pročita.' },
-    { t:'Nemaš pakovanje pri ruci?', c:'Slika i uputstvo ne moraju biti tvoje sopstvene fotografije — mogu doći odakle god. Kroz Google Objektiv (Google Lens) pretraži lek, sačuvaj sliku pakovanja, i ako Objektiv ponudi uputstvo za upotrebu, traži da ga napravi kao PDF i preuzmi ga. Oboje onda ubaciš u aplikaciju preko Galerije i Dokumenata — isto kao da si sam slikao. Ovo je posebno korisno dok "Pretraži uputstvo na internetu" u aplikaciji ne radi.' },
+    { t:'Uputstvo sa interneta', c:'Otvori lek i dodirni „Pretraži uputstvo na internetu“. „Otvori pretragu“ traži taj lek samo među zvaničnim ALIMS uputstvima. Na pravom drži prst, izaberi „Kopiraj adresu linka“, vrati se i dodirni „Nalepi link“ (Chrome prvi put pita za dozvolu). Pre upisa vidiš naziv i jačinu iz uputstva: proveri da je to baš tvoj lek. Popunjavaju se samo prazna polja. Ako AI ne uspe da pročita neko uputstvo, sačuvaj ga kao PDF, pa Izmeni → Skeniraj uputstvo.' },
+    { t:'Nemaš pakovanje pri ruci?', c:'Slika i uputstvo ne moraju biti tvoje sopstvene fotografije — mogu doći odakle god. Kroz Google Objektiv (Google Lens) pretraži lek, sačuvaj sliku pakovanja, i ako Objektiv ponudi uputstvo za upotrebu, traži da ga napravi kao PDF i preuzmi ga. Oboje onda ubaciš u aplikaciju preko Galerije i Dokumenata — isto kao da si sam slikao.' },
     { t:'Šta ističe uskoro', c:'Zvonce gore, pored podešavanja: crveni broj na njemu kaže koliko lekova ističe ili je već isteklo. Dodir na zvonce prikazuje samo njih; ponovni dodir ili korak nazad vraća sve. Koliko dana unapred te upozorava podešava se u ovom istom meniju (Podešavanja).' },
     { t:'Pretraga i sortiranje', c:'"Pretraži" pretražuje naziv, tip, kategoriju i napomenu — ignoriše veliko/malo slovo i kvačice, reči mogu bilo kojim redom i delimično, a može se kucati i ćirilicom. "Sortiraj" nudi Naziv / Kategorija / Tip / Datum isteka; kod Kategorije i Tipa se pojave i grupni naslovi.' },
     { t:'Nova verzija', c:'Sa ikone se aplikacija otvara odmah, iz sačuvane kopije na telefonu, bez čekanja interneta. Nova verzija se u pozadini preuzme i vidi se od sledećeg otvaranja. Link iz poruke posle objave (sa ?v=broj) odmah otvara najnoviju verziju.' },
@@ -3434,74 +3528,12 @@ function closeDuplicateWarning(){
 }
 function runDupYes(){ const fn=__dupYes; closeDuplicateWarning(); if(fn) fn(); }
 
-/* PRIVREMENO (v68, izbaciti posle probe): da li Gemini url_context sme da pročita ALIMS PDF. Otvara se samo linkom ?proba=alims.
-   Polja odgovora: aistudio.google.com/api-reference/generate-content (urlContextMetadata.urlMetadata[].urlRetrievalStatus), 30.12.2026.
-   `datum` = datum dozvole iz dokumenta; ne vidi se u adresi, pa odvaja stvarno čitanje od pogađanja modela.
-   Ništa ne upisuje u lekove. Ide mimo geminiFetch jer geminiCollect odbacuje urlContextMetadata. */
-const PROBA_ALIMS = [
-  {n:'Kontrola (nije ALIMS)', u:'https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf', kontrola:true},
-  {n:'Brufen direct', u:'https://www.alims.gov.rs/doc_file/lekovi/pil/515-01-02900-21-001.pdf', datum:'23.08.2023'},
-  {n:'Levofloxacin Unimed', u:'https://www.alims.gov.rs/doc_file/lekovi/pil/000456528%202023%2059010%20007%20000%20515%20021%2004%20001.pdf', datum:'25.12.2024'},
-  {n:'Softacort', u:'https://www.alims.gov.rs/doc_file/lekovi/pil/515-01-03896-19-001.pdf', datum:'09.09.2021'},
-  {n:'Dexamono', u:'https://www.alims.gov.rs/doc_file/lekovi/pil/515-01-00672-19-001.pdf', datum:'02.06.2021'},
-  {n:'Natrijum kromoglikat', u:'https://www.alims.gov.rs/doc_file/lekovi/pil/515-01-00545-22-001.pdf', datum:'02.06.2023'}
-];
-let probaAlimsRez = [], probaAlimsRadi = false;
-function probaAlimsHtml(){
-  return '<div class="field-hint" style="margin-bottom:12px;">Proverava da li Gemini može sam da pročita uputstvo sa sajta ALIMS-a. Tvoji lekovi se ne menjaju.</div>'+
-    '<div class="modal-actions" style="margin-bottom:10px;"><button class="save-btn" id="probaBtn" onclick="probaAlimsKreni()"'+(probaAlimsRadi?' disabled':'')+'>'+
-      (probaAlimsRadi ? 'Proveravam '+Math.min(probaAlimsRez.length+1, PROBA_ALIMS.length)+' od '+PROBA_ALIMS.length+'…' : (probaAlimsRez.length ? 'Pokreni ponovo' : 'Pokreni probu'))+'</button>'+
-      (!probaAlimsRadi && probaAlimsRez.length ? '<button class="cancel-btn" id="probaCopy" onclick="probaAlimsKopiraj()">Kopiraj rezultat</button>' : '')+'</div>'+
-    probaAlimsRez.map(r=>'<div class="err-row"><div class="err-meta">'+escapeHtml(r.n)+'</div><div class="err-msg"><b>'+escapeHtml(r.ishod)+'</b><br>'+escapeHtml(r.opis)+'</div></div>').join('');
-}
-function probaAlimsOsvezi(){
-  const t = document.getElementById('setTitle');
-  if(t && t.textContent === 'Proba: ALIMS uputstva') setSettingsView(t.textContent, probaAlimsHtml());
-}
-function probaAlimsOceni(p, status, tekst){
-  const dat = (tekst.match(/\d{1,2}\s*\.\s*\d{1,2}\s*\.\s*\d{4}/g) || []).map(d=>d.split('.').map(x=>x.trim().padStart(2,'0')).join('.'));
-  if(!/SUCCESS/.test(status)) return 'NIJE PROČITANO';
-  if(p.kontrola) return 'PROČITANO';
-  return dat.indexOf(p.datum) >= 0 ? 'PROČITANO' : 'SUMNJIVO (datum se ne slaže)';
-}
-async function probaAlimsJedna(p, key){
-  const model = AIDN_MODELS[0].id, ctl = new AbortController(), t0 = Date.now(), tm = setTimeout(()=>ctl.abort(), 90000);
-  try{
-    const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+model+':generateContent', {method:'POST', signal:ctl.signal,
-      headers:{'Content-Type':'application/json','x-goog-api-key':key},
-      body:JSON.stringify({ tools:[{url_context:{}}], contents:[{role:'user', parts:[{text:
-        'Otvori dokument: '+p.u+'\n'+(p.kontrola ? 'Prepiši ceo tekst dokumenta.' : 'Iz dokumenta prepiši u jednom redu: naziv leka, jačinu, oblik, i „Broj i datum dozvole“.')+
-        ' Koristi samo sadržaj dokumenta. Ako dokument nije mogao da se otvori ili ne sadrži traženo, napiši samo: NEMA PODATAKA'}]}] })});
-    const body = await res.text(), s = ((Date.now()-t0)/1000).toFixed(1)+' s';
-    if(!res.ok) return {n:p.n, ishod:'GREŠKA '+res.status, opis:geminiErrorText(body).slice(0,300)+' · '+s};
-    const j = JSON.parse(body), c = (j.candidates||[])[0] || {}, m = ((c.urlContextMetadata||{}).urlMetadata||[]);
-    const status = m.map(x=>String(x.urlRetrievalStatus||'').replace('URL_RETRIEVAL_STATUS_','')).join(', ') || 'nema statusa';
-    const tekst = (((c.content||{}).parts)||[]).filter(x=>typeof x.text==='string' && !x.thought).map(x=>x.text).join('').trim();
-    return {n:p.n, ishod:probaAlimsOceni(p, status, tekst), opis:'Status: '+status+' · '+s+' · tokeni dokumenta: '+((j.usageMetadata||{}).toolUsePromptTokenCount||0)+' · '+(tekst.slice(0,300) || 'prazan odgovor')};
-  }catch(e){
-    return {n:p.n, ishod:'GREŠKA', opis:ctl.signal.aborted ? 'Nema odgovora za 90 s' : String(e && e.message)};
-  }finally{ clearTimeout(tm); }
-}
-async function probaAlimsKreni(){
-  if(probaAlimsRadi) return;
-  const key = getApiKey();
-  if(!key){ showBanner('Nije unet Gemini API ključ. Idi u Podešavanja (⚙) → AI obrada i unesi ga.'); return; }
-  probaAlimsRadi = true; probaAlimsRez = []; probaAlimsOsvezi();
-  for(const p of PROBA_ALIMS){ probaAlimsRez.push(await probaAlimsJedna(p, key)); probaAlimsOsvezi(); }
-  probaAlimsRadi = false; probaAlimsOsvezi();
-}
-function probaAlimsKopiraj(){
-  const txt = 'Proba ALIMS, v'+APP_VERSION+'\n'+probaAlimsRez.map(r=>r.n+': '+r.ishod+'\n  '+r.opis).join('\n');
-  navigator.clipboard.writeText(txt).then(()=>showBanner('Rezultat je kopiran — nalepi ga u čet.', 'info'), ()=>showBanner('Kopiranje nije uspelo — pošalji snimak ekrana.'));
-}
-
 loadSettings();
 applyTheme(getTheme());
 loadItems();
 loadShoppingList();
 trashPurgeExpired();
 render();
-if(new URLSearchParams(location.search).get('proba')==='alims'){ openSettings(); openSettingsSub('proba-alims'); }   /* PRIVREMENO v68 */
 
 if('serviceWorker' in navigator){
   window.addEventListener('load', ()=>{
