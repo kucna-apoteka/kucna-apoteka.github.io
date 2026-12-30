@@ -1682,7 +1682,7 @@ function confirmDeleteItem(id, swapFromFn){
 
 /* ---------- ADD / EDIT FORM (draft-based, da ne izgubi unos pri osvezavanju zbog fotografije) ---------- */
 const KNOWN_TYPES = ['Lek na recept','Lek bez recepta','Suplement','Vitamin','Krema','Probiotik','Protein'];
-const APP_VERSION = 67; /* svaka objava: +1, isti broj u linku ?v=N i u keš imenu sw.js */
+const APP_VERSION = 68; /* svaka objava: +1, isti broj u linku ?v=N i u keš imenu sw.js */
 /* MODUL ai-dnevnik v1 — izvor: Arhiva v174 (Podešavanja → AI obrada: trošak i poslednje obrade, probano 20.10.2026.)
 Upotreba (uz modul gemini v2):
   const log = [], t0 = Date.now();
@@ -3163,6 +3163,9 @@ function openSettingsSub(key){
       '<div class="ai-set-lbl">Model</div><div id="aiModelList">'+aiModelOptionsHtml()+'</div>'+
       '<div class="field-hint">Izabrani model radi sve AI poslove, a drugi je rezervni. Flash-Lite: ako za 3 s ne počne da odgovara, istovremeno kreće i 3.8 Flash — važi onaj koji prvi završi. 3.8 Flash se čeka; Flash-Lite uskače samo ako 3.8 javi grešku ili ne odgovori.</div>'+
       aiDnevnikHtml();
+  } else if(key==='proba-alims'){
+    title='Proba: ALIMS uputstva';
+    body=probaAlimsHtml();
   } else return;
   setSettingsView(title, body);
   if(key==='expiry') wireDaysField('sThreshold', ()=>settings.expiryThresholdDays,
@@ -3431,12 +3434,74 @@ function closeDuplicateWarning(){
 }
 function runDupYes(){ const fn=__dupYes; closeDuplicateWarning(); if(fn) fn(); }
 
+/* PRIVREMENO (v68, izbaciti posle probe): da li Gemini url_context sme da pročita ALIMS PDF. Otvara se samo linkom ?proba=alims.
+   Polja odgovora: aistudio.google.com/api-reference/generate-content (urlContextMetadata.urlMetadata[].urlRetrievalStatus), 30.12.2026.
+   `datum` = datum dozvole iz dokumenta; ne vidi se u adresi, pa odvaja stvarno čitanje od pogađanja modela.
+   Ništa ne upisuje u lekove. Ide mimo geminiFetch jer geminiCollect odbacuje urlContextMetadata. */
+const PROBA_ALIMS = [
+  {n:'Kontrola (nije ALIMS)', u:'https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf', kontrola:true},
+  {n:'Brufen direct', u:'https://www.alims.gov.rs/doc_file/lekovi/pil/515-01-02900-21-001.pdf', datum:'23.08.2023'},
+  {n:'Levofloxacin Unimed', u:'https://www.alims.gov.rs/doc_file/lekovi/pil/000456528%202023%2059010%20007%20000%20515%20021%2004%20001.pdf', datum:'25.12.2024'},
+  {n:'Softacort', u:'https://www.alims.gov.rs/doc_file/lekovi/pil/515-01-03896-19-001.pdf', datum:'09.09.2021'},
+  {n:'Dexamono', u:'https://www.alims.gov.rs/doc_file/lekovi/pil/515-01-00672-19-001.pdf', datum:'02.06.2021'},
+  {n:'Natrijum kromoglikat', u:'https://www.alims.gov.rs/doc_file/lekovi/pil/515-01-00545-22-001.pdf', datum:'02.06.2023'}
+];
+let probaAlimsRez = [], probaAlimsRadi = false;
+function probaAlimsHtml(){
+  return '<div class="field-hint" style="margin-bottom:12px;">Proverava da li Gemini može sam da pročita uputstvo sa sajta ALIMS-a. Tvoji lekovi se ne menjaju.</div>'+
+    '<div class="modal-actions" style="margin-bottom:10px;"><button class="save-btn" id="probaBtn" onclick="probaAlimsKreni()"'+(probaAlimsRadi?' disabled':'')+'>'+
+      (probaAlimsRadi ? 'Proveravam '+Math.min(probaAlimsRez.length+1, PROBA_ALIMS.length)+' od '+PROBA_ALIMS.length+'…' : (probaAlimsRez.length ? 'Pokreni ponovo' : 'Pokreni probu'))+'</button>'+
+      (!probaAlimsRadi && probaAlimsRez.length ? '<button class="cancel-btn" id="probaCopy" onclick="probaAlimsKopiraj()">Kopiraj rezultat</button>' : '')+'</div>'+
+    probaAlimsRez.map(r=>'<div class="err-row"><div class="err-meta">'+escapeHtml(r.n)+'</div><div class="err-msg"><b>'+escapeHtml(r.ishod)+'</b><br>'+escapeHtml(r.opis)+'</div></div>').join('');
+}
+function probaAlimsOsvezi(){
+  const t = document.getElementById('setTitle');
+  if(t && t.textContent === 'Proba: ALIMS uputstva') setSettingsView(t.textContent, probaAlimsHtml());
+}
+function probaAlimsOceni(p, status, tekst){
+  const dat = (tekst.match(/\d{1,2}\s*\.\s*\d{1,2}\s*\.\s*\d{4}/g) || []).map(d=>d.split('.').map(x=>x.trim().padStart(2,'0')).join('.'));
+  if(!/SUCCESS/.test(status)) return 'NIJE PROČITANO';
+  if(p.kontrola) return 'PROČITANO';
+  return dat.indexOf(p.datum) >= 0 ? 'PROČITANO' : 'SUMNJIVO (datum se ne slaže)';
+}
+async function probaAlimsJedna(p, key){
+  const model = AIDN_MODELS[0].id, ctl = new AbortController(), t0 = Date.now(), tm = setTimeout(()=>ctl.abort(), 90000);
+  try{
+    const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+model+':generateContent', {method:'POST', signal:ctl.signal,
+      headers:{'Content-Type':'application/json','x-goog-api-key':key},
+      body:JSON.stringify({ tools:[{url_context:{}}], contents:[{role:'user', parts:[{text:
+        'Otvori dokument: '+p.u+'\n'+(p.kontrola ? 'Prepiši ceo tekst dokumenta.' : 'Iz dokumenta prepiši u jednom redu: naziv leka, jačinu, oblik, i „Broj i datum dozvole“.')+
+        ' Koristi samo sadržaj dokumenta. Ako dokument nije mogao da se otvori ili ne sadrži traženo, napiši samo: NEMA PODATAKA'}]}] })});
+    const body = await res.text(), s = ((Date.now()-t0)/1000).toFixed(1)+' s';
+    if(!res.ok) return {n:p.n, ishod:'GREŠKA '+res.status, opis:geminiErrorText(body).slice(0,300)+' · '+s};
+    const j = JSON.parse(body), c = (j.candidates||[])[0] || {}, m = ((c.urlContextMetadata||{}).urlMetadata||[]);
+    const status = m.map(x=>String(x.urlRetrievalStatus||'').replace('URL_RETRIEVAL_STATUS_','')).join(', ') || 'nema statusa';
+    const tekst = (((c.content||{}).parts)||[]).filter(x=>typeof x.text==='string' && !x.thought).map(x=>x.text).join('').trim();
+    return {n:p.n, ishod:probaAlimsOceni(p, status, tekst), opis:'Status: '+status+' · '+s+' · tokeni dokumenta: '+((j.usageMetadata||{}).toolUsePromptTokenCount||0)+' · '+(tekst.slice(0,300) || 'prazan odgovor')};
+  }catch(e){
+    return {n:p.n, ishod:'GREŠKA', opis:ctl.signal.aborted ? 'Nema odgovora za 90 s' : String(e && e.message)};
+  }finally{ clearTimeout(tm); }
+}
+async function probaAlimsKreni(){
+  if(probaAlimsRadi) return;
+  const key = getApiKey();
+  if(!key){ showBanner('Nije unet Gemini API ključ. Idi u Podešavanja (⚙) → AI obrada i unesi ga.'); return; }
+  probaAlimsRadi = true; probaAlimsRez = []; probaAlimsOsvezi();
+  for(const p of PROBA_ALIMS){ probaAlimsRez.push(await probaAlimsJedna(p, key)); probaAlimsOsvezi(); }
+  probaAlimsRadi = false; probaAlimsOsvezi();
+}
+function probaAlimsKopiraj(){
+  const txt = 'Proba ALIMS, v'+APP_VERSION+'\n'+probaAlimsRez.map(r=>r.n+': '+r.ishod+'\n  '+r.opis).join('\n');
+  navigator.clipboard.writeText(txt).then(()=>showBanner('Rezultat je kopiran — nalepi ga u čet.', 'info'), ()=>showBanner('Kopiranje nije uspelo — pošalji snimak ekrana.'));
+}
+
 loadSettings();
 applyTheme(getTheme());
 loadItems();
 loadShoppingList();
 trashPurgeExpired();
 render();
+if(new URLSearchParams(location.search).get('proba')==='alims'){ openSettings(); openSettingsSub('proba-alims'); }   /* PRIVREMENO v68 */
 
 if('serviceWorker' in navigator){
   window.addEventListener('load', ()=>{
