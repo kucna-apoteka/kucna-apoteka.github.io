@@ -289,10 +289,24 @@
   /* ---- v49: iskačući prozori gore, ispod zamrznutog zaglavlja (--pop-top meri updatePopTop) ---- */
   .modal-backdrop .modal:not(.full):not(.form-full){ top:var(--pop-top); transform:translateX(-50%); max-height:calc(100% - var(--pop-top) - 16px); padding-bottom:22px; }
   /* v69: prozor na sredini ekrana (pravilo 30.12.) */
-  #uputstvoBackdrop .modal:not(.full):not(.form-full){ top:50%; transform:translate(-50%,-50%); max-height:calc(100% - 32px); }
+  #uputstvoBackdrop .modal:not(.full):not(.form-full), #slikaNetBackdrop .modal:not(.full):not(.form-full), #slikaPotBackdrop .modal:not(.full):not(.form-full), #attachMenuBackdrop .modal:not(.full):not(.form-full){ top:50%; transform:translate(-50%,-50%); max-height:calc(100% - 32px); }
   .uput-korak{ font-size:15px; line-height:1.5; color:var(--text); margin:0 0 12px; }
   .uput-link{ text-align:center; text-decoration:none; box-sizing:border-box; }
-  #uputstvoBackdrop .detail-action-btn{ margin-bottom:22px; border:none; }
+  #uputstvoBackdrop .detail-action-btn, #slikaNetBackdrop .detail-action-btn{ margin-bottom:22px; border:none; }
+  /* v70: slika leka (uzor Spisak v35) */
+  .slika-vel{ display:block; width:100%; aspect-ratio:1; max-height:48vh; object-fit:contain; border-radius:14px; border:1px solid var(--line); background:#fff; margin-bottom:12px; box-sizing:border-box; }
+  #potIzd{ border:none; }
+  .photo-preview-box.fs-box{ display:block; }
+  .fs-row{ display:flex; gap:12px; align-items:center; }
+  .photo-preview-box .fs-img{ flex:none; width:92px; height:92px; object-fit:cover; border-radius:12px; border:1px solid var(--line); background:#fff; box-sizing:border-box; }
+  .fs-sq{ display:flex; gap:6px; flex:1; min-width:0; }
+  .fs-sq button{ flex:1; min-width:0; height:72px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; padding:3px; border:1px solid var(--line); border-radius:14px; background:var(--surface); color:var(--text); font-family:inherit; font-size:12px; font-weight:600; line-height:1.15; cursor:pointer; }
+  .fs-sq i{ font-style:normal; font-size:20px; line-height:1; }
+  .izd-tgl{ display:flex; justify-content:space-between; align-items:center; gap:12px; width:100%; margin-top:10px; padding:4px 0; background:none; border:none; font-family:inherit; font-size:14.5px; font-weight:600; color:var(--text); text-align:left; cursor:pointer; }
+  .izd-sw{ flex:none; width:46px; height:28px; border-radius:14px; background:var(--text-dim); position:relative; transition:background .15s; }
+  .izd-sw::after{ content:''; position:absolute; top:3px; left:3px; width:22px; height:22px; border-radius:50%; background:#fff; transition:left .15s; }
+  .izd-tgl.on .izd-sw{ background:#3f8f63; } .izd-tgl.on .izd-sw::after{ left:21px; }
+  .izd-radi{ animation:izdP 1s ease-in-out infinite alternate; } @keyframes izdP{ to{ opacity:.45; } }
   .uput-pazi{ color:var(--coral); font-weight:700; font-size:14.5px; line-height:1.4; margin:0 0 16px; }
   .home-sheet-bg{ align-items:flex-start; padding-top:var(--pop-top); box-sizing:border-box; }
   .home-sheet-bg .home-sheet{ width:calc(100% - 24px); border-radius:22px; border:1px solid color-mix(in srgb, var(--frame-acc, var(--line)) 60%, transparent); max-height:calc(100% - 16px); overflow-y:auto; padding-bottom:18px; }
@@ -1604,7 +1618,7 @@ function renderDetail(){
   b.innerHTML = '<div class="modal full">'+
     '<button class="modal-close-x" onclick="closeDetail()">✕</button>'+
     '<div class="detail-hero">'+
-    '<div class="detail-thumb" onclick="'+(it.slika?'openPhotoFullScreen()':'')+'">'+(it.slika ? '<img src="'+it.slika+'">' : it.ikonica||'💊')+'</div>'+
+    '<div class="detail-thumb" onclick="'+(it.slika?'openPhotoFullScreen()':'openFormAttachMenu(\'item\')')+'">'+(it.slika ? '<img src="'+it.slika+'">' : it.ikonica||'💊')+'</div>'+
     '<div><div class="detail-title serif">'+escapeHtml(displayNaziv(it.naziv))+'</div>'+
     '<div class="detail-type">'+escapeHtml(it.tip||'')+'</div></div>'+
     '</div>'+
@@ -1677,7 +1691,7 @@ function confirmDeleteItem(id, swapFromFn){
 
 /* ---------- ADD / EDIT FORM (draft-based, da ne izgubi unos pri osvezavanju zbog fotografije) ---------- */
 const KNOWN_TYPES = ['Lek na recept','Lek bez recepta','Suplement','Vitamin','Krema','Probiotik','Protein'];
-const APP_VERSION = 69; /* svaka objava: +1, isti broj u linku ?v=N i u keš imenu sw.js */
+const APP_VERSION = 70; /* svaka objava: +1, isti broj u linku ?v=N i u keš imenu sw.js */
 /* MODUL ai-dnevnik v1 — izvor: Arhiva v174 (Podešavanja → AI obrada: trošak i poslednje obrade, probano 20.10.2026.)
 Upotreba (uz modul gemini v2):
   const log = [], t0 = Date.now();
@@ -2525,6 +2539,15 @@ function wireFormFields(){
   const els = ids.map(id=>document.getElementById(id));
   els.forEach((el,i)=> wireBackspace(el, i>0 ? els[i-1] : null));
 }
+function formSlikaHtml(){
+  const sl = formDraft.slika;
+  if(!sl) return '<div class="photo-attach-btn" onclick="openFormAttachMenu(\'main\')"><span class="pa-icon">📷</span> Dodaj fotografiju pakovanja</div>';
+  return '<div class="photo-preview-box fs-box"><div class="fs-row"><img class="fs-img'+(izdCeka.has(sl)?' izd-radi':'')+'" src="'+sl+'" alt="Slika leka"><div class="fs-sq">'+
+    (izdMoze(sl) ? '<button type="button" id="fIzd" onclick="izdDugme(formDraft.slika)"><i>'+izdIkona(sl)+'</i><span>'+izdNatpis(sl)+'</span></button>' : '')+
+    '<button type="button" class="pp-change" onclick="openFormAttachMenu(\'main\')"><i>📷</i><span>Promeni</span></button>'+
+    '<button type="button" class="pp-remove" onclick="removeFormPhoto()"><i>🗑️</i><span>Obriši</span></button></div></div>'+
+    '<button type="button" class="izd-tgl'+(izdSam()?' on':'')+'" onclick="izdSamTgl()"><span>Ukloni pozadinu automatski</span><span class="izd-sw"></span></button></div>';
+}
 function renderItemForm(){
   const cats = knownCategories();
   SUGG_LISTS = { tip: KNOWN_TYPES.slice(), kategorija: cats.slice() };
@@ -2532,12 +2555,7 @@ function renderItemForm(){
   const isNew = !b;
   if(isNew){ b = document.createElement('div'); b.className='modal-backdrop'; b.id='formBackdrop'; }
 
-  const photoSectionHtml = formDraft.slika ?
-    ('<div class="photo-preview-box"><img src="'+formDraft.slika+'"><div class="photo-preview-actions">'+
-     '<button class="pp-change" onclick="openFormAttachMenu(\'main\')">Promeni</button>'+
-     '<button class="pp-remove" onclick="removeFormPhoto()">Ukloni</button>'+
-     '</div></div>') :
-    ('<div class="photo-attach-btn" onclick="openFormAttachMenu(\'main\')"><span class="pa-icon">📷</span> Dodaj fotografiju pakovanja</div>');
+  const photoSectionHtml = '<div id="formSlika">'+formSlikaHtml()+'</div>';
 
   const leafletBtnHtml = '<div class="photo-attach-btn" style="margin-top:8px;" onclick="openFormAttachMenu(\'leaflet\')"><span class="pa-icon">📄</span> '+(leafletQueue.length>0?'Dodaj još jednu stranu uputstva':'Skeniraj uputstvo za upotrebu (ne čuva se kao slika)')+'</div>';
 
@@ -2609,6 +2627,7 @@ function doSaveItem(editId){
     items.push(Object.assign({ id: newId }, formDraft));
   }
   const savedName = (formDraft && formDraft.naziv || '').trim();
+  if(formDraft && izdCeka.has(formDraft.slika)) izdSacuvane.add(formDraft.slika);
   persistItems();
   render();
   closeItemForm();
@@ -2628,28 +2647,33 @@ function scrollAndHighlightItem(id){
 
 /* ---------- ATTACH FOTOGRAFIJE + AI CITANJE ---------- */
 let attachCloseFn = null;
-function openFormAttachMenu(purpose){
+/* purpose: 'main' (slika u obrascu) | 'leaflet' (uputstvo) | 'item' (slika pravo na lek, sa ekrana leka ili posle upisa uputstva) */
+function openFormAttachMenu(purpose, swapFromFn, posleUputstva){
   purpose = purpose || 'main';
-  const title = purpose==='leaflet' ? 'Fotografija/dokument uputstva za upotrebu' : 'Fotografija pakovanja';
+  const title = posleUputstva ? 'Uputstvo je upisano' : purpose==='leaflet' ? 'Fotografija/dokument uputstva za upotrebu' : 'Fotografija pakovanja';
+  const opc = (ic, tx, fn)=>'<button class="attach-menu-opt" onclick="'+fn+'"><span class="ao-icon">'+ic+'</span><span>'+tx+'</span></button>';
   const m = document.createElement('div'); m.className='modal-backdrop small-modal'; m.id='attachMenuBackdrop';
   m.innerHTML = '<div class="modal" style="border-radius:20px;">'+
     '<button class="modal-close-x" onclick="closeFormAttachMenu()">✕</button>'+
     '<h2 class="serif" style="font-size:17px;">'+title+'</h2>'+
+    (posleUputstva ? '<p class="uput-korak">Ovaj lek nema sliku. Hoćeš da je dodaš?</p>' : '')+
     '<div class="attach-menu-options">'+
-    '<button class="attach-menu-opt" onclick="pickPhotoFor(\'camera\',\''+purpose+'\')"><span class="ao-icon">📷</span><span>Kamera</span></button>'+
-    '<button class="attach-menu-opt" onclick="pickPhotoFor(\'gallery\',\''+purpose+'\')"><span class="ao-icon">🖼️</span><span>Galerija</span></button>'+
-    '<button class="attach-menu-opt" onclick="pickPhotoFor(\'files\',\''+purpose+'\')"><span class="ao-icon">📄</span><span>Dokumenti</span></button>'+
-    '</div></div>';
+    opc('📷', purpose==='item' ? 'Slikaj kutiju' : 'Kamera', 'pickPhotoFor(\'camera\',\''+purpose+'\')')+
+    opc('🖼️', 'Galerija', 'pickPhotoFor(\'gallery\',\''+purpose+'\')')+
+    (purpose==='item' ? '' : opc('📄', 'Dokumenti', 'pickPhotoFor(\'files\',\''+purpose+'\')'))+
+    (purpose==='leaflet' ? '' : opc('🌐', 'Sa interneta', 'openSlikaNet(\''+purpose+'\')'))+
+    '</div>'+(posleUputstva ? '<div class="modal-actions" style="margin-top:18px;"><button class="cancel-btn" onclick="closeFormAttachMenu()">Preskoči</button></div>' : '')+'</div>';
   document.body.appendChild(m);
   m.addEventListener('click',(e)=>{ if(e.target===m) closeFormAttachMenu(); });
   attachCloseFn = ()=>{ const mm=document.getElementById('attachMenuBackdrop'); if(mm) mm.remove(); attachCloseFn=null; };
-  pushOverlay(attachCloseFn);
+  if(swapFromFn) swapOverlay(swapFromFn, attachCloseFn); else pushOverlay(attachCloseFn);
 }
 function closeFormAttachMenu(){
   if(attachCloseFn){ closeOverlay(attachCloseFn); attachCloseFn = null; }
 }
 function pickPhotoFor(kind, purpose){
   purpose = purpose || 'main';
+  slikaKamera = kind==='camera';
   const inp = document.createElement('input');
   inp.type = 'file';
   inp.accept = kind==='files' ? 'image/*,.pdf' : 'image/*';
@@ -2681,12 +2705,133 @@ function handlePickedMedia(dataUrl, purpose){
   } else {
     formDraft.slika = dataUrl;
     renderItemForm();
-    triggerAIPhotoRead();
+    triggerAIPhotoRead();   /* AI čita celu sliku (poziv kreće pre uklanjanja pozadine) */
+    if(slikaKamera && izdSam()) izdvoji(dataUrl);
   }
 }
 function removeFromLeafletQueue(idx){
   leafletQueue.splice(idx,1);
   renderItemForm();
+}
+
+/* ---------- UKLONI POZADINU (v70, kopija iz Spiska nabavke v34–v35; u kodu: izd) ----------
+   Radi samo na telefonu (izdvoji/radnik.js, U²-Netp). Slika je dataURL u leku (localStorage), pa se original NE čuva uz lek:
+   izdOrig ga drži u memoriji (poslednjih 5) dok je aplikacija otvorena, za „Vrati pozadinu“. Automatski samo posle kamere. */
+let izdR = null, izdTm = null, izdProc = -1, izdBr = 0, slikaKamera = false;
+const izdCeka = new Map(), izdOrig = new Map();   /* izdCeka: slika koja se radi → 1; izdOrig: obrađena → original */
+const izdPosao = new Map(), izdSacuvane = new Set();   /* izdSacuvane: sačuvano pre kraja obrade → rezultat ide i u lek; otkazano → ne ide */
+function izdSam(){ return settings.izdvoji !== false; }
+function izdSamTgl(){ settings.izdvoji = !izdSam(); persistSettings(); document.querySelectorAll('.izd-tgl').forEach(b=>b.classList.toggle('on', izdSam())); }
+function izdMoze(sl){ return /^data:image\//.test(sl||''); }
+function izdIkona(sl){ return izdCeka.has(sl) ? '⏳' : izdOrig.has(sl) ? '↩️' : '✂️'; }
+function izdNatpis(sl){ return izdCeka.has(sl) ? (izdProc >= 0 && izdProc < 100 ? 'Alat '+izdProc+'%' : 'Radim…') : izdOrig.has(sl) ? 'Vrati pozadinu' : 'Ukloni pozadinu'; }
+function izdOsvezi(){   /* samo deo sa slikom: polja u obrascu se ne diraju dok se kuca */
+  const f = document.getElementById('formSlika'); if(f && formDraft) f.innerHTML = formSlikaHtml();
+  if(slikaPot) renderSlikaPotvrda();
+}
+function izdUgasi(g){ clearTimeout(izdTm); if(izdR){ izdR.terminate(); izdR = null; } izdProc = -1; const L = [...izdPosao.values()]; izdPosao.clear(); L.forEach(f=>f({ greska:g||'prekid' })); }
+function izdPosalji(blob){
+  return new Promise(res=>{
+    const id = ++izdBr; clearTimeout(izdTm);
+    if(!izdR){ izdR = new Worker('izdvoji/radnik.js', { type:'module' }); izdR.onerror = e=>{ if(e.preventDefault) e.preventDefault(); izdUgasi('MREZA'); };
+      izdR.onmessage = e=>{ const d = e.data; if('proc' in d){ izdProc = d.proc; izdOsvezi(); return; } const f = izdPosao.get(d.id); izdPosao.delete(d.id); if(f) f(d); if(!izdPosao.size){ clearTimeout(izdTm); izdTm = setTimeout(()=>izdUgasi(), 60000); } }; }   /* minut bez posla → memorija se oslobodi */
+    izdPosao.set(id, res); izdR.postMessage({ id, slika:blob }); izdTm = setTimeout(()=>izdUgasi('spor'), 180000);
+  });
+}
+function blobUDataUrl(b){ return new Promise((ok, ne)=>{ const f = new FileReader(); f.onload = ()=>ok(f.result); f.onerror = ()=>ne(f.error); f.readAsDataURL(b); }); }
+/* stara slika → nova svuda gde je još u upotrebi: obrazac, potvrda, ili lek koji je u međuvremenu sačuvan */
+function izdZameni(st, nova){
+  if(formDraft && formDraft.slika===st) formDraft.slika = nova;
+  if(slikaPot && slikaPot.slika===st) slikaPot.slika = nova;
+  const L = izdSacuvane.delete(st) ? items.filter(i=>i.slika===st) : [];
+  if(L.length){ L.forEach(i=>{ i.slika = nova; }); if(!persistItems()) L.forEach(i=>{ i.slika = st; }); render(); if(openDetailId && document.getElementById('detailBackdrop')) renderDetail(); }
+}
+async function izdvoji(sl, rucno){
+  if(!izdMoze(sl) || izdOrig.has(sl) || izdCeka.has(sl)) return;
+  izdCeka.set(sl, 1); izdOsvezi();
+  let r; try{ r = await izdPosalji(await (await fetch(sl)).blob()); }catch(e){ r = { greska:String(e && e.message || e) }; }
+  let nova = ''; if(r.ok){ try{ nova = await blobUDataUrl(r.blob); }catch(e){ r = { greska:String(e && e.message || e) }; } }
+  izdCeka.delete(sl);
+  if(!nova){
+    izdSacuvane.delete(sl);
+    izdOsvezi(); if(r.greska) logError('Ukloni pozadinu', r.greska); if(r.greska==='prekid') return;
+    showNote(r.nema ? 'Predmet nije nađen, ostaje cela slika.' : r.greska==='MREZA' ? 'Za prvo uklanjanje pozadine treba internet. Ostaje cela slika.' : 'Pozadina nije uklonjena, ostaje cela slika.', { warn:!!rucno }); return;
+  }
+  izdOrig.set(nova, sl); if(izdOrig.size > 5) izdOrig.delete(izdOrig.keys().next().value);
+  izdZameni(sl, nova); izdOsvezi();
+}
+function izdDugme(sl){   /* Ukloni ↔ Vrati pozadinu */
+  if(izdCeka.has(sl)) return;
+  const o = izdOrig.get(sl); if(!o){ izdvoji(sl, true); return; }
+  izdZameni(sl, o); izdOsvezi();
+}
+
+/* ---------- SLIKA LEKA SA INTERNETA (v70) ----------
+   Google slike → „Kopiraj sliku“ → „Nalepi sliku“ (clipboard.read, image/png) → potvrda. cilj: 'main' = obrazac, 'item' = otvoren lek. */
+let slikaNetFn = null, slikaPotFn = null, slikaPot = null, slikaNetCilj = '';
+function slikaNaziv(){ return String((slikaNetCilj==='main' ? (formDraft && formDraft.naziv) : ((getItem(openDetailId)||{}).naziv)) || '').trim(); }
+function openSlikaNet(cilj){
+  slikaNetCilj = cilj;
+  if(!slikaNaziv()){ showBanner('Prvo upiši naziv leka, da bi pretraga znala šta da traži.'); return; }
+  const st = attachCloseFn; attachCloseFn = null;
+  const b = document.createElement('div'); b.className='modal-backdrop'; b.id='slikaNetBackdrop';
+  b.innerHTML = '<div class="modal"><h2 class="serif">Slika sa interneta</h2>'+
+    '<p class="uput-korak"><b>1.</b> Otvori slike. Dodirni pravu kutiju, pa na velikoj slici drži prst i izaberi „Kopiraj sliku“.</p>'+
+    '<a class="save-btn detail-action-btn uput-link" id="slikaTrazi" target="_blank" rel="noopener" href="'+escapeHtml('https://www.google.com/search?udm=2&q='+encodeURIComponent(slikaNaziv()+' pakovanje'))+'">🔍 Otvori slike</a>'+
+    '<p class="uput-korak"><b>2.</b> Vrati se ovde i dodirni:</p>'+
+    '<button class="save-btn detail-action-btn" id="slikaNalepi" onclick="slikaNalepi()">📋 Nalepi sliku</button>'+
+    '<div class="modal-actions"><button class="cancel-btn" onclick="closeSlikaNet()">Otkaži</button></div></div>';
+  document.body.appendChild(b);
+  slikaNetFn = ()=>{ const x=document.getElementById('slikaNetBackdrop'); if(x) x.remove(); slikaNetFn=null; };
+  if(st) swapOverlay(st, slikaNetFn); else pushOverlay(slikaNetFn);
+}
+function closeSlikaNet(){ if(slikaNetFn) closeOverlay(slikaNetFn); }
+async function slikaNalepi(){
+  const REZ = ' Možeš i da je sačuvaš na telefon, pa dodaš preko „Galerija“.';
+  let blob = null, tekst = false;
+  try{
+    if(!(navigator.clipboard && navigator.clipboard.read)) throw new Error('nema podrške');
+    for(const it of await navigator.clipboard.read()){ const t = it.types.find(x=>/^image\//.test(x)); if(t){ blob = await it.getType(t); break; } tekst = tekst || it.types.length > 0; }
+  }catch(e){ logError('Nalepi sliku', (e && (e.name+': '+e.message)) || String(e)); if(slikaNetFn) showBanner('Chrome nije dao kopiranu sliku.'+REZ); return; }
+  if(!slikaNetFn || slikaPotFn) return;   /* prozor zatvoren u međuvremenu, ili dupli dodir */
+  if(!blob){ showBanner(tekst ? 'Kopirana je adresa ili tekst, a ne slika. Na velikoj slici drži prst i izaberi „Kopiraj sliku“.' : 'Nema kopirane slike. Na velikoj slici drži prst i izaberi „Kopiraj sliku“.'); return; }
+  let d; try{ d = await slikaSmanji(blob, 900); }catch(e){ showBanner('Ta slika ne može da se učita.'+REZ); return; }
+  if(slikaNetFn && !slikaPotFn) openSlikaPotvrda(d, slikaNetCilj, null, false);
+}
+async function slikaSmanji(blob, max){
+  const u = URL.createObjectURL(blob);
+  try{
+    const im = await new Promise((ok, ne)=>{ const x = new Image(); x.onload = ()=>ok(x); x.onerror = ()=>ne(new Error('slika')); x.src = u; });
+    const k = Math.min(1, max/Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(im.naturalWidth*k)); c.height = Math.max(1, Math.round(im.naturalHeight*k));
+    const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height);   /* providno → belo */
+    return c.toDataURL('image/jpeg', 0.85);
+  }finally{ URL.revokeObjectURL(u); }
+}
+function openSlikaPotvrda(slika, cilj, swapFromFn, kamera){
+  slikaPot = { slika, cilj, id: openDetailId };
+  const b = document.createElement('div'); b.className='modal-backdrop'; b.id='slikaPotBackdrop'; document.body.appendChild(b);
+  slikaPotFn = ()=>{ const x=document.getElementById('slikaPotBackdrop'); if(x) x.remove(); slikaPot=null; slikaPotFn=null; };
+  if(swapFromFn) swapOverlay(swapFromFn, slikaPotFn); else pushOverlay(slikaPotFn);
+  slikaNetCilj = cilj; renderSlikaPotvrda();
+  if(kamera && izdSam()) izdvoji(slika);
+}
+function renderSlikaPotvrda(){
+  const b = document.getElementById('slikaPotBackdrop'); if(!b || !slikaPot) return; const sl = slikaPot.slika;
+  b.innerHTML = '<div class="modal"><h2 class="serif">Da li je ovo tvoj lek?</h2><p class="uput-korak" style="font-weight:700;">'+escapeHtml(displayNaziv(slikaNaziv()))+'</p>'+
+    '<img class="slika-vel'+(izdCeka.has(sl)?' izd-radi':'')+'" src="'+sl+'" alt="Slika leka">'+
+    '<button class="cancel-btn detail-action-btn" id="potIzd" onclick="izdDugme(slikaPot.slika)">'+izdIkona(sl)+' '+izdNatpis(sl)+'</button>'+
+    '<div class="modal-actions"><button class="cancel-btn" onclick="slikaNijeTo()">Nije to</button><button class="save-btn" id="slikaUpisi" onclick="slikaUpisi()">Upiši</button></div></div>';
+}
+function slikaNijeTo(){ if(slikaPotFn) closeOverlay(slikaPotFn); }
+function slikaUpisi(){
+  if(!slikaPot) return;
+  const { slika, cilj, id } = slikaPot; let ok = true;
+  if(cilj==='main'){ if(formDraft) formDraft.slika = slika; }
+  else { const it = getItem(id); if(!it) return; const pre = it.slika; it.slika = slika; ok = persistItems(); if(!ok) it.slika = pre; else if(izdCeka.has(slika)) izdSacuvane.add(slika); }
+  closeOverlay(slikaPotFn); closeSlikaNet();
+  if(cilj==='main') izdOsvezi(); else { render(); renderDetail(); }
+  if(ok) showNote(cilj==='main' ? 'Slika je dodata. Dodirni „Sačuvaj“.' : 'Slika je sačuvana');
 }
 
 /* ---------- RUČNO OPSECANJE FOTOGRAFIJE ---------- */
@@ -2815,6 +2960,7 @@ function skipCrop(){
   const ctx = canvas.getContext('2d');
   ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
   const resizedDataUrl = canvas.toDataURL('image/jpeg', 0.85);
+  if(purpose==='item'){ openSlikaPotvrda(resizedDataUrl, 'item', cropCloseFn, slikaKamera); return; }
   closeCropScreen();
   handlePickedMedia(resizedDataUrl, purpose);
 }
@@ -2834,6 +2980,7 @@ function confirmCrop(){
   const ctx = canvas.getContext('2d');
   ctx.drawImage(img, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
   const croppedDataUrl = canvas.toDataURL('image/jpeg', 0.85);
+  if(purpose==='item'){ openSlikaPotvrda(croppedDataUrl, 'item', cropCloseFn, slikaKamera); return; }
   closeCropScreen();
   handlePickedMedia(croppedDataUrl, purpose);
 }
@@ -3087,9 +3234,9 @@ function uputstvoUpisi(){
   const ok = persistItems();
   if(!ok){ Object.keys(it).forEach(k=>{ delete it[k]; }); Object.assign(it, pre); }   /* nije sačuvano → ni na ekranu */
   if(uputstvoPotvrdaFn) closeOverlay(uputstvoPotvrdaFn);
-  closeUputstvo();
+  if(ok && !it.slika) openFormAttachMenu('item', uputstvoCloseFn, true); else closeUputstvo();   /* zamena na istom koraku istorije */
   render(); renderDetail();
-  if(ok) showNote('Uputstvo je upisano');
+  if(ok && it.slika) showNote('Uputstvo je upisano');
 }
 function uputstvoSekcijaHtml(it){
   const w = it.uputstvoWeb, i = it.internetInfo, dug = (k,t)=>'<button class="'+k+' detail-action-btn" onclick="openUputstvo(\''+it.id+'\')">🔍 '+t+'</button>';
@@ -3411,7 +3558,8 @@ function openHelpScreen(){
     { t:'Dodavanje leka', c:'Gore dugme "Dodaj": Slikaj pakovanje, Iz galerije ili Dokument — AI pročita naziv, dozu i rok. "Ukucaj ili izgovori" otvara polje: ukucaj ili izgovori (mikrofon na tastaturi) i dodirni Dodaj — AI će sam rasporediti podatke po poljima. Fotografiju možeš i da opsečeš pre slanja, ili da preskočiš opsecanje.' },
     { t:'Skeniranje uputstva', c:'U formi za dodavanje/izmenu, dugme "Skeniraj uputstvo za upotrebu" čita papirić iz kutije (ili PDF) — popunjava način upotrebe, napomene, rok i detaljnije informacije. Ne čuva se kao slika stavke, samo se pročita.' },
     { t:'Uputstvo sa interneta', c:'Otvori lek i dodirni „Pretraži uputstvo na internetu“. „Otvori pretragu“ traži taj lek samo među zvaničnim ALIMS uputstvima. Na pravom drži prst, izaberi „Kopiraj adresu linka“, vrati se i dodirni „Nalepi link“ (Chrome prvi put pita za dozvolu). Pre upisa vidiš naziv i jačinu iz uputstva: proveri da je to baš tvoj lek. Popunjavaju se samo prazna polja. Ako AI ne uspe da pročita neko uputstvo, sačuvaj ga kao PDF, pa Izmeni → Skeniraj uputstvo.' },
-    { t:'Nemaš pakovanje pri ruci?', c:'Slika i uputstvo ne moraju biti tvoje sopstvene fotografije — mogu doći odakle god. Kroz Google Objektiv (Google Lens) pretraži lek, sačuvaj sliku pakovanja, i ako Objektiv ponudi uputstvo za upotrebu, traži da ga napravi kao PDF i preuzmi ga. Oboje onda ubaciš u aplikaciju preko Galerije i Dokumenata — isto kao da si sam slikao.' },
+    { t:'Ukloni pozadinu', c:'Kad slikaš kutiju kamerom, pozadina se sama ukloni i lek ostane na belom. To radi na telefonu, slika se zbog toga nigde ne šalje; samo prvi put treba internet (oko 8 MB). Ako alat odseče deo (npr. sjajan blister), dodirni „Vrati pozadinu“. To važi dok ne zatvoriš aplikaciju, posle ostaje sačuvana slika. Slike iz galerije i sa interneta obrađuješ dugmetom „Ukloni pozadinu“. Prekidač ispod slike isključuje automatsko uklanjanje.' },
+    { t:'Slika sa interneta', c:'Kad kutiju nemaš pri ruci: u meniju za sliku izaberi „Sa interneta“ (ili na ekranu leka bez slike dodirni ikonicu). „Otvori slike“ traži tvoj lek, na velikoj slici drži prst i izaberi „Kopiraj sliku“, vrati se i dodirni „Nalepi sliku“. Pre upisa proveri da je to baš tvoj lek i ista jačina. Ako lepljenje ne radi, sačuvaj sliku na telefon i dodaj je preko „Galerija“.' },
     { t:'Šta ističe uskoro', c:'Zvonce gore, pored podešavanja: crveni broj na njemu kaže koliko lekova ističe ili je već isteklo. Dodir na zvonce prikazuje samo njih; ponovni dodir ili korak nazad vraća sve. Koliko dana unapred te upozorava podešava se u ovom istom meniju (Podešavanja).' },
     { t:'Pretraga i sortiranje', c:'"Pretraži" pretražuje naziv, tip, kategoriju i napomenu — ignoriše veliko/malo slovo i kvačice, reči mogu bilo kojim redom i delimično, a može se kucati i ćirilicom. "Sortiraj" nudi Naziv / Kategorija / Tip / Datum isteka; kod Kategorije i Tipa se pojave i grupni naslovi.' },
     { t:'Nova verzija', c:'Sa ikone se aplikacija otvara odmah, iz sačuvane kopije na telefonu, bez čekanja interneta. Nova verzija se u pozadini preuzme i vidi se od sledećeg otvaranja. Link iz poruke posle objave (sa ?v=broj) odmah otvara najnoviju verziju.' },

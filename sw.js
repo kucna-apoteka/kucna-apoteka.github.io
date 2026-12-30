@@ -1,4 +1,4 @@
-/* Service worker — Apoteka v67 (opšte smernice §7, uzor Zakazivanje v107): SAČUVANA KOPIJA PRVO.
+/* Service worker — Apoteka v70 (opšte smernice §7, uzor Zakazivanje v107): SAČUVANA KOPIJA PRVO.
    - Otvaranje sa ikone: odmah sačuvana kopija (bez čekanja mreže), a nova verzija se u pozadini preuzme
      i vidi se od SLEDEĆEG otvaranja.
    - Link sa ?v=N (posle objave): uvek prvo mreža → odmah najnovija verzija (i ona postaje sačuvana kopija).
@@ -6,7 +6,8 @@
    - activate briše samo SVOJ stari keš (prefiks apoteka-cache-), tuđi ne dira.
    Nova verzija sw.js (novi CACHE_NAME) pri instalaciji uzima sveže fajlove mimo HTTP keša (cache:'reload'). */
 const PREFIKS = 'apoteka-cache-';
-const CACHE_NAME = 'apoteka-cache-v69';
+const CACHE_NAME = 'apoteka-cache-v70';
+const IZD = 'apoteka-izdvoji-1';   // alat za „Ukloni pozadinu“ (oko 8 MB): nova verzija aplikacije ga NE briše
 const FILES_TO_CACHE = [
   './',
   './index.html',
@@ -28,7 +29,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k.startsWith(PREFIKS) && k !== CACHE_NAME).map((k) => caches.delete(k)))
+      Promise.all(keys.filter((k) => (k.startsWith(PREFIKS) && k !== CACHE_NAME) || (k.startsWith('apoteka-izdvoji-') && k !== IZD)).map((k) => caches.delete(k)))
     )
   );
   self.clients.claim();
@@ -68,6 +69,15 @@ self.addEventListener('fetch', (event) => {
         return saMreze(req, STRANA);
       })
     );
+    return;
+  }
+
+  // alat za Izdvoji (oko 8 MB, v34): svoj keš koji nova verzija aplikacije NE briše; menja se samo sa IZD
+  if (url.pathname.includes('/izdvoji/')) {
+    event.respondWith(caches.open(IZD).then((c) => c.match(req.url).then((h) => h || fetch(req).then((r) => {
+      if (r.ok) event.waitUntil(c.put(req.url, r.clone()).catch(() => {}));
+      return r;
+    }))));
     return;
   }
 
